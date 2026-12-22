@@ -106,6 +106,7 @@
 body { font: var(--sys-font-body); letter-spacing: var(--sys-tracking-body); overflow-wrap: anywhere; }
 ::selection { background: var(--sys-color-focus); color: var(--sys-color-background-default); }
 input { caret-color: var(--sys-color-focus); }
+b, strong { font-weight: var(--ref-font-weight-medium); }
 h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 * { scrollbar-color: var(--sys-color-content-secondary) var(--sys-color-background-surface-1); }
 .numeric { font-variant-numeric: var(--sys-numeric-variant); }
