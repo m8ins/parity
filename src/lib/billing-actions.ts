@@ -1,5 +1,4 @@
-import { activeRate } from './calculations';
-import { exclusiveEnd, validPeriodEnd } from './billing-period';
+import { exclusiveEnd, validDate, validPeriodEnd } from './billing-period';
 import { conditionErrors, rateSnapshot, type ConditionValues } from './conditions';
 import { setupNumber } from './meter-setup';
 import type { Contract, Rate } from './types';
@@ -11,13 +10,9 @@ export function billingPeriodSnapshot(periods: Contract[]) {
     settlement_date: period.settlement_date ?? null,
   }));
 }
-export function continuationInitialRate(_period: Contract, rates: Rate[], start: string) {
-  return activeRate(rates, start);
-}
 export interface ContinuationInput {
   start: string; end: string; provider: string; values: ConditionValues; confirmBoundary: boolean;
 }
-const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 export function continuationErrors(period: Contract, periods: Contract[], rates: Rate[], input: ContinuationInput, gas: boolean) {
   const errors: Partial<Record<'start' | 'end' | 'confirmBoundary' | 'provider' | keyof ConditionValues, string>> = {};
   if (periods.some(other => other.id !== period.id && other.period_start >= period.period_start)) errors.start = 'Bitte den neuesten Abrechnungszeitraum fortführen.';

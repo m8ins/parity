@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { billingPeriodSnapshot, continuationErrors, continuationInitialRate, continuationPayload, settlementPayload, type ContinuationInput } from './billing-actions';
+import { billingPeriodSnapshot, continuationErrors, continuationPayload, settlementPayload, type ContinuationInput } from './billing-actions';
 import type { Contract, Rate } from './types';
 const period: Contract = { id: 'p', meter_id: 'm', period_start: '2025-01-01', period_end: '2026-01-01', created_at: '', updated_at: '' };
 const rates: Rate[] = [{ id: 'r', contract_id: 'p', effective_from: '2025-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 0, umrechnungsfaktor: 1, created_at: '' }, { id: 's', contract_id: 'p', effective_from: '2026-01-01', grundpreis: 20, arbeitspreis: 40, abschlag: 100, umrechnungsfaktor: 1, created_at: '' }];
 const input: ContinuationInput = { start: '2026-01-01', end: '', provider: ' Neu ', values: { grundpreis: '20', arbeitspreis: '40', abschlag: '0', umrechnungsfaktor: '1' }, confirmBoundary: false };
 describe('billing actions', () => {
-  it('uses exact transition conditions and leaves ambiguous or missing source blank', () => {
-    expect(continuationInitialRate(period, rates, input.start)?.id).toBe('s');
-    expect(continuationInitialRate(period, rates, '2024-01-01')).toBeUndefined();
-    expect(continuationInitialRate(period, [...rates, { ...rates[1], id: 'duplicate' }], input.start)).toBeUndefined();
-  });
   it('keeps explicit zero and null distinct in settlement expectations', () => {
     expect(settlementPayload(period, 0, '2026-01-05')).toMatchObject({ p_expected_amount: null, p_amount: 0 });
     expect(settlementPayload({ ...period, settlement_amount: 0 }, -123.456, '2026-01-05')).toMatchObject({ p_expected_amount: 0, p_amount: -123.456 });

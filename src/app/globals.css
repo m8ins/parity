@@ -142,41 +142,8 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .condition-dialog .parity-form, .condition-dialog dd { min-width: 0; }
 .condition-dialog summary:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 
-.period-end-action { white-space: normal; height: auto; max-width: 100%; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .2em; }
-.period-end-dialog { overflow-wrap: anywhere; }
-.period-end-dialog button { overflow-wrap: anywhere; }
-
-/* Billing tasks keep the existing protected dialog and foundation. */
-.billing-dialog { overflow-wrap: anywhere; }
-.billing-dialog fieldset { border: 0; padding: 0; margin: 0; }
-.billing-dialog .form-actions { flex-wrap: wrap; }
-.billing-dialog .form-actions > button { white-space: normal; height: auto; min-height: var(--sys-size-control-min); max-width: 100%; }
-.billing-confirm { display: flex; align-items: flex-start; gap: var(--sys-gap-inline); cursor: pointer; font: var(--sys-font-label); }
-.billing-confirm input { accent-color: var(--sys-color-background-accent); margin-top: .3em; flex-shrink: 0; width: 1.25rem; height: 1.25rem; }
-.billing-confirm input:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
-.billing-future { display: grid; gap: var(--sys-gap-inline); }
-.billing-refund { color: var(--sys-color-content-positive); }
-.billing-due { color: var(--sys-color-content-negative); }
-
-.settlement-amount input { font-variant-numeric: lining-nums tabular-nums; }
-
 .meter-delete-context { display: block; margin-bottom: var(--sys-gap-group); color: var(--sys-color-content-primary); font: var(--sys-font-body); font-weight: var(--ref-font-weight-medium); overflow-wrap: anywhere; }
 .meter-delete-title:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
-
-.detail-toolbar { justify-content: space-between; margin-bottom: var(--sys-gap-group); }
-.detail-card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-inline); }
-.detail-toolbar > button { max-width: 100%; white-space: normal; height: auto; }
-.period-details { display: grid; }
-.period-details > div { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr); align-items: baseline; gap: var(--sys-gap-inline) var(--sys-gap-group); padding-block: var(--sys-gap-group); border-bottom: 1px solid var(--sys-color-border-weak); }
-.period-details > div:last-child { border-bottom: 0; }
-.period-details dt { color: var(--sys-color-content-secondary); }
-.period-details dd { min-width: 0; overflow-wrap: anywhere; }
-.period-details dt, .period-details dd { font: var(--sys-font-support); }
-.period-details dt { display: flex; align-items: center; gap: var(--sys-gap-inline); }
-.period-details dd:has(button), .detail-end-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-gap-inline); }
-@media (max-width: 639px) {
-  .period-details > div { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* A2: one large figure per meter, everything else steps back. */
 .section-title { font: var(--sys-font-body); letter-spacing: inherit; }

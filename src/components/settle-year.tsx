@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { exclusiveEnd, validPeriodEnd } from '@/lib/billing-period';
+import { exclusiveEnd, shiftDate, validPeriodEnd } from '@/lib/billing-period';
+import { formatDate } from '@/lib/date-utils';
 import { conditionFields, type ConditionKey, type ConditionValues } from '@/lib/conditions';
 import { formatPeriodLabel } from '@/lib/contracts';
 import { meterAddress } from '@/lib/meter-view';
@@ -11,7 +12,7 @@ import { balanceText, euro, longDay } from '@/lib/outcome';
 import { checkReading, noCheck } from '@/lib/reading-check';
 import { loadReadingDraft, type ReadingDraft } from '@/lib/reading-request';
 import { formatReading, readingUnit } from '@/lib/readings';
-import { initialLastDay, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
+import { failures, initialLastDay, initialStart, isNewestPeriod, latestStart, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, startError, startIsFixed, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Meter, MeterData } from '@/lib/types';
 import { Balance } from './balance-chart';
@@ -21,19 +22,12 @@ import { Button } from './ui/button';
 import { SegmentedControl } from './ui/segmented-control';
 import { useUnloadGuard } from './use-unload-guard';
 
-const failures: Record<SaveFailure, string> = {
-  changed: 'Der Zähler wurde inzwischen geändert. Lade die Seite neu und prüfe deine Angaben.',
-  rejected: 'Die Angaben wurden abgelehnt. Prüfe sie und speichere noch einmal.',
-  uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es wird nichts doppelt angelegt.',
-  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.',
-  storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
-};
 /** Below this, the bill and Parity's own figure count as the same. */
 const NOTABLE_DIFFERENCE = 25;
 
 /** Enters a finished year's bill, then starts the next year. */
-export function SettleYear({ userId, meter, data, period: initial, asOf, isPreview = false }: {
-  userId: string; meter: Meter; data: MeterData; period: Contract; asOf?: string; isPreview?: boolean;
+export function SettleYear({ userId, meter, data, period: initial, asOf, startNow = false, isPreview = false }: {
+  userId: string; meter: Meter; data: MeterData; period: Contract; asOf?: string; /** Skips the bill, it can follow later. */ startNow?: boolean; isPreview?: boolean;
 }) {
   const router = useRouter();
   const [today] = useState(() => asOf ?? localToday());
@@ -52,7 +46,8 @@ export function SettleYear({ userId, meter, data, period: initial, asOf, isPrevi
     if (!settleStep(saved, contracts, today)) router.replace(props.back);
     router.refresh();
   }
-  return settleStep(period, contracts, today) === 'next' ? <NextYear {...props} arrived={period !== initial} /> : <Result {...props} hasNext={isNewestPeriod(period, contracts)} onResult={resultSaved} />;
+  const billed = settleStep(period, contracts, today) === 'next';
+  return billed || startNow ? <NextYear {...props} billed={billed} arrived={period !== initial} /> : <Result {...props} hasNext={isNewestPeriod(period, contracts)} onResult={resultSaved} />;
 }
 
 interface StepProps { userId: string; meter: Meter; data: MeterData; period: Contract; today: string; /** Where leaving leads. */ back: string; isPreview: boolean }
@@ -175,25 +170,33 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
   </main>;
 }
 
-function NextYear({ userId, meter, data, period, today, back, isPreview, arrived }: StepProps & { /** Straight from the first step. */ arrived: boolean }) {
+function NextYear({ userId, meter, data, period, today, back, isPreview, billed, arrived }: StepProps & { /** The second step after the bill. */ billed: boolean; /** Straight from the first step. */ arrived: boolean }) {
   const router = useRouter();
   const gas = meter.type === 'gas', rates = data.ratesByContract[period.id] ?? [];
-  const [stored] = useState(() => nextValues(period, rates));
-  const [values, setValues] = useState<ConditionValues>(stored);
+  const [firstDay] = useState(() => initialStart(period, today));
+  const [start, setStart] = useState(firstDay);
+  const [provider, setProvider] = useState(period.provider ?? '');
+  const [edited, setEdited] = useState<Partial<ConditionValues>>({});
   const [errors, setErrors] = useState<ReturnType<typeof nextErrors>>({});
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef<NextRequest | null>(null);
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
-  const dirty = conditionFields.some(({ key }) => values[key] !== stored[key]);
-  const { start, end, later } = nextYear(period, rates);
-  const { outcome, even } = nextOutcome(meter, period, data.readings, rates, values, today);
-  const month = new Intl.DateTimeFormat('de-DE', { month: 'long', timeZone: 'UTC' }).format(new Date(start));
+  const fixed = startIsFixed(period), problem = startError(period, start, today);
+  // While the date is being typed, the rest of the page keeps to the suggested one.
+  const from = problem ? firstDay : start;
+  const stored = nextValues(rates, from), values: ConditionValues = { ...stored, ...edited };
+  const input = { start, provider, values };
+  const dirty = start !== firstDay || provider !== (period.provider ?? '') || conditionFields.some(({ key }) => values[key] !== stored[key]);
+  const { end, later } = nextYear(period, rates, from);
+  const { outcome, even } = nextOutcome(meter, period, data.readings, rates, { ...input, start: from }, today);
+  const month = new Intl.DateTimeFormat('de-DE', { month: 'long', timeZone: 'UTC' }).format(new Date(from));
   const fields: { key: ConditionKey; label: string }[] = [{ key: 'arbeitspreis', label: 'Arbeitspreis' }, { key: 'grundpreis', label: 'Grundpreis' }, ...(gas ? [{ key: 'umrechnungsfaktor' as const, label: 'Umrechnung' }] : [])];
 
   useUnloadGuard(dirty || busy || pending);
-  const change = (key: ConditionKey, value: string) => { setValues(previous => ({ ...previous, [key]: value })); setErrors(previous => ({ ...previous, [key]: undefined })); setFailure(null); };
+  const changed = (key: keyof typeof errors) => { setErrors(previous => ({ ...previous, [key]: undefined })); setFailure(null); };
+  const change = (key: ConditionKey, value: string) => { setEdited(previous => ({ ...previous, [key]: value })); changed(key); };
   const field = (key: ConditionKey, label: string) => <FlowField key={key} id={`settle-${key}`} label={label} unit={conditionFields.find(item => item.key === key)!.unit}
     value={values[key]} readOnly={locked} error={errors[key]} onChange={event => change(key, event.target.value)} />;
 
@@ -201,12 +204,12 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
     event.preventDefault();
     if (inFlight.current) return;
     if (!pending) {
-      const problems = nextErrors(period, data.contracts, rates, values, gas);
+      const problems = nextErrors(period, data.contracts, rates, input, gas, today);
       setErrors(problems);
-      const first = (['abschlag', ...fields.map(item => item.key)] as ConditionKey[]).find(key => problems[key]);
+      const first = (['start', 'abschlag', ...fields.map(item => item.key)] as const).find(key => problems[key]);
       if (first) focusField(`settle-${first}`);
       if (Object.keys(problems).length) return;
-      request.current = nextRequest(period, data.contracts, rates, values, gas);
+      request.current = nextRequest(period, data.contracts, rates, input, gas);
     }
     inFlight.current = true; setBusy(true); setFailure(null);
     const status = await saveNext(createClient(), userId, request.current!, pending);
@@ -215,17 +218,21 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
     router.replace(meterAddress(meter.id, 'overview')); router.refresh();
   }
 
-  const other = errors.start ?? errors.end;
+  const other = (fixed ? errors.start : undefined) ?? errors.end;
   return <main className="parity-page flow-page" data-steps>
-    <FlowHead title="Abrechnung" back={back} busy={busy} dirty={dirty || pending} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter eintragen'}
-      discardText="Die Abrechnung ist gespeichert, das neue Jahr noch nicht. Du kannst es später starten." pendingText="Ob das neue Jahr gespeichert wurde, ist noch offen. Öffne den Zähler später noch einmal, um es zu prüfen." />
+    <FlowHead title={billed ? 'Abrechnung' : meter.name} back={back} busy={busy} dirty={dirty || pending} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter eintragen'}
+      discardText={billed ? 'Die Abrechnung ist gespeichert, das neue Jahr noch nicht. Du kannst es später starten.' : 'Das neue Jahr ist noch nicht gespeichert.'} pendingText="Ob das neue Jahr gespeichert wurde, ist noch offen. Öffne den Zähler später noch einmal, um es zu prüfen." />
     <form className="setup-body" onSubmit={submit} noValidate aria-busy={busy}>
-      <Title step={2} focus={arrived} lead={formatPeriodLabel({ ...period, period_start: start, period_end: end ?? undefined })}>Neues Abrechnungsjahr</Title>
+      <Title step={billed ? 2 : undefined} focus={arrived} lead={formatPeriodLabel({ ...period, provider: provider.trim(), period_start: from, period_end: end ?? undefined })}>Neues Abrechnungsjahr</Title>
       <div>{outcome.balance !== null ? <>
         <p className="balance" aria-live="polite"><Balance value={outcome.balance} /></p>
         <p className="setup-hint">voraussichtlich bei gleichem Verbrauch</p>
       </> : <p className="setup-hint">Noch keine Prognose</p>}</div>
       <div className="setup-fields">
+        {!fixed && <FlowField id="settle-start" label="Beginn" type="date" max={latestStart(period, today)} value={start} readOnly={locked} error={errors.start}
+          hint={problem || start === period.period_end ? undefined : `Das bisherige Jahr endet damit am ${formatDate(shiftDate(start, -1), 'de-DE')}.`}
+          onChange={event => { setStart(event.target.value); changed('start'); }} />}
+        <FlowField id="settle-provider" label="Anbieter" value={provider} readOnly={locked} onChange={event => { setProvider(event.target.value); changed('provider'); }} />
         <div>
           {field('abschlag', `Abschlag ab ${month}`)}
           {even !== null && !locked && setupNumber(values.abschlag) !== even && <button type="button" className="text-action" onClick={() => change('abschlag', formatReading(even))}>{formatReading(even)} € gleicht aus</button>}
