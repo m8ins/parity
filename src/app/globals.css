@@ -169,7 +169,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .setup-summary dl { display: grid; gap: var(--sys-gap-label); }
 .setup-summary dt { font-weight: var(--ref-font-weight-medium); margin-top: var(--sys-gap-inline); }
 .setup-summary dd { font-variant-numeric: lining-nums tabular-nums; }
-.setup-empty { max-width: 65ch; margin-bottom: var(--sys-gap-section); display: grid; gap: var(--sys-gap-group); }
 @media (max-width: 359px) { .meter-setup-dialog { padding-inline: var(--sys-gap-group); } }
 
 /* Slice 3: the selected billing period is the unit of understanding. */
@@ -183,9 +182,7 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .understand-totals dd { text-align: right; margin-left: auto; font-weight: var(--ref-font-weight-medium); overflow-wrap: anywhere; }
 .understand-section { margin-top: var(--sys-gap-section); padding-top: var(--sys-gap-group); border-top: 1px solid var(--sys-color-border-weak); }
 .understand summary { cursor: pointer; padding-block: var(--sys-gap-group); }
-.understand summary:focus-visible, .understand-link:focus-visible { outline: 3px solid var(--sys-color-focus); outline-offset: 3px; }
-.understand-link { display: inline-block; text-decoration: underline; text-underline-offset: 0.2em; padding-block: var(--sys-gap-group); font-weight: var(--ref-font-weight-medium); }
-.detail-heading h1 { min-width: 0; overflow-wrap: anywhere; }
+.understand summary:focus-visible { outline: 3px solid var(--sys-color-focus); outline-offset: 3px; }
 
 .understand-chart-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
 .understand-chart-canvas { min-width: 0; width: 100%; height: 16rem; }

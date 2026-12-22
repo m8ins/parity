@@ -1,7 +1,7 @@
 import { activeRate, calculateProjection } from './calculations';
 import { balanceWords, periodOutcome } from './outcome';
 import { expectedUsage } from './payment-plan';
-import { formatReading, readingSchema } from './readings';
+import { formatReading, readingSchema, readingUnit } from './readings';
 import type { Meter, MeterData, Reading } from './types';
 
 /** Several times the expected usage is more likely a typo than consumption. */
@@ -15,12 +15,22 @@ export interface ReadingCheck {
   forecast: string | null;
 }
 
+/** Checks one meter's input. Keeps the last answer, because the list asks again for
+ * every meter on each keystroke and a forecast takes a few milliseconds. */
+export function readingChecker(meter: Meter, data: MeterData) {
+  let last: { date: string; input: string; check: ReadingCheck } | undefined;
+  return (date: string, input: string) => {
+    if (last?.date !== date || last.input !== input) last = { date, input, check: checkReading(meter, data, date, input) };
+    return last.check;
+  };
+}
+
 export function checkReading(meter: Meter, data: MeterData, date: string, input: string): ReadingCheck {
   const none = { value: null, problem: null, usage: null, forecast: null };
   if (!input.trim()) return none;
   const parsed = readingSchema.shape.value.safeParse(input);
   if (!parsed.success) return { ...none, problem: { kind: 'error', text: 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' } };
-  const value = parsed.data, unit = meter.type === 'gas' ? 'm³' : 'kWh';
+  const value = parsed.data, unit = readingUnit(meter.type);
   const sorted = [...data.readings].sort((a, b) => a.date.localeCompare(b.date));
   const problem = (kind: 'error' | 'confirm', text: string): ReadingCheck => ({ ...none, value, problem: { kind, text } });
   if (sorted.some(reading => reading.date === date)) return problem('error', 'Für diesen Tag gibt es schon einen Stand.');

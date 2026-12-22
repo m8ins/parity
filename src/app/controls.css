@@ -101,10 +101,9 @@
   background: var(--button-background-active); color: var(--button-content-active); border-color: var(--button-border-active);
 }
 /* Only actual text links receive visited styling; button actions have no history. */
-a.parity-link:visited, a.understand-link:visited { color: var(--cmp-link-visited); }
-a.understand-link { color: var(--cmp-link-default); }
-a:is(.parity-link, .understand-link):hover { color: var(--cmp-link-hover); }
-a:is(.parity-link, .understand-link):active { color: var(--cmp-link-active); }
+a.parity-link:visited { color: var(--cmp-link-visited); }
+a.parity-link:hover { color: var(--cmp-link-hover); }
+a.parity-link:active { color: var(--cmp-link-active); }
 .parity-control-small { min-height: var(--sys-size-target-min); }
 .parity-control-icon { min-height: var(--sys-size-target-min); min-width: var(--sys-size-target-min); padding: var(--sys-gap-inline); }
 .parity-control:disabled {

@@ -17,10 +17,10 @@ describe('payment plan', () => {
     expect(plan.balance(plan.recommended! - 1)).toBeLessThan(0);
   });
   it('ends the chart on the projected totals, also while trying another amount', () => {
-    const last = balanceSeries(contract, rates, projection, asOf)!.at(-1)!;
+    const last = balanceSeries(projection)!.at(-1)!;
     expect(last.paid - last.cost).toBeCloseTo(projection.difference!, 6);
     const plan = paymentPlan(rates, projection, asOf)!;
-    const tried = balanceSeries(contract, rates, projection, asOf, { amount: 200, from: plan.changeFrom })!.at(-1)!;
+    const tried = balanceSeries(projection, 200)!.at(-1)!;
     expect(tried.paid - tried.cost).toBeCloseTo(plan.balance(200), 6);
   });
   it('expects nothing outside the forecast', () => {

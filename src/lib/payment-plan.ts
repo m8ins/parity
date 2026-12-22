@@ -1,18 +1,13 @@
-import { activeRate, estimateWindow, type ProjectionResult } from './calculations';
-import type { Contract, Rate } from './types';
-
-const DAY = 86_400_000;
-const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
-const monthlyPart = (day: string) => {
-  const year = Number(day.slice(0, 4));
-  return 12 / ((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY);
-};
+import { activeRate, type ProjectionResult } from './calculations';
+import type { Rate } from './types';
 
 export interface PaymentPlan {
   /** Abschlag in effect at `asOf`. */
   current: number;
   /** Abschlag already recorded for `changeFrom`, if it differs from `current`. */
   upcoming: number | null;
+  /** The Abschlag that applies from `changeFrom` on as things stand. */
+  recorded: number;
   /** The earliest date a changed Abschlag can start. */
   changeFrom: string;
   /** Whole euros that settle the year at ±0, or null when the Abschlag suffices. */
@@ -34,7 +29,7 @@ export function paymentPlan(rates: Rate[], projection: ProjectionResult | null, 
   const end = projection!.chartData.at(-1)!.date.slice(0, 10);
   const current = activeRate(rates, asOf)?.abschlag ?? atChange;
   return {
-    current, upcoming: atChange === current ? null : atChange, changeFrom: change.from,
+    current, upcoming: atChange === current ? null : atChange, recorded: atChange, changeFrom: change.from,
     // A shortfall below half a euro already reads as even.
     recommended: Math.round(projection!.difference!) < 0 ? projection!.recommendedMonthlyPayment : null,
     later: rates.filter(rate => rate.effective_from > change.from && rate.effective_from < end)
@@ -45,26 +40,14 @@ export function paymentPlan(rates: Rate[], projection: ProjectionResult | null, 
 
 export interface BalancePoint { date: string; cost: number; paid: number; measured: boolean }
 
-/** Cumulated costs and payments for the chart. Usage between two chart points is
- * spread evenly over its days; the last point is the exact projected total. */
-export function balanceSeries(contract: Contract, rates: Rate[], projection: ProjectionResult, asOf: string, trial?: { amount: number; from: string }): BalancePoint[] | null {
+/** Cumulated costs and payments for the chart, optionally with another Abschlag. */
+export function balanceSeries(projection: ProjectionResult, trial?: number): BalancePoint[] | null {
   if (projection.projectedYearlyCost === null || projection.currentYearlyPayment === null) return null;
-  const { start } = estimateWindow(contract, asOf);
-  const points = projection.chartData;
-  let cost = 0, paid = 0;
-  const series: BalancePoint[] = [{ date: start, cost, paid, measured: start <= projection.basisEnd }];
-  for (let i = 1; i < points.length; i++) {
-    const from = points[i - 1].date.slice(0, 10), to = points[i].date.slice(0, 10);
-    const daily = (points[i].projected! - points[i - 1].projected!) / ((Date.parse(to) - Date.parse(from)) / DAY);
-    for (let day = from; day < to; day = iso(Date.parse(day) + DAY)) {
-      const rate = activeRate(rates, day)!, part = monthlyPart(day);
-      cost += rate.grundpreis * part + daily * rate.arbeitspreis / 100;
-      paid += (trial && day >= trial.from ? trial.amount : rate.abschlag) * part;
-    }
-    series.push({ date: to, cost, paid, measured: to <= projection.basisEnd });
-  }
-  series[series.length - 1].cost = projection.projectedYearlyCost;
-  return series;
+  const change = projection.paymentChange;
+  return projection.chartData.map(({ date, cost, paid, monthsToPay }) => ({
+    date: date.slice(0, 10), cost, measured: date.slice(0, 10) <= projection.basisEnd,
+    paid: trial !== undefined && change && monthsToPay > 0 ? change.paidBefore + trial * monthsToPay : paid,
+  }));
 }
 
 /** Usage the forecast expects between two dates in kWh, or null outside the forecast. */

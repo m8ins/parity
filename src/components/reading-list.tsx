@@ -3,15 +3,16 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkReading } from '@/lib/reading-check';
+import { readingChecker } from '@/lib/reading-check';
 import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
-import { formatReading, latestReading, localToday, readingSchema } from '@/lib/readings';
+import { formatReading, latestReading, localToday, readingSchema, readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { Meter, MeterData } from '@/lib/types';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
+import { useUnloadGuard } from './use-unload-guard';
 
 interface Row { value: string; accepted: boolean; saved: string | null; failure: 'rejected' | 'uncertain' | 'storage' | 'unreadable' | null }
 const emptyRow: Row = { value: '', accepted: false, saved: null, failure: null };
@@ -53,23 +54,21 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
   }, [meters, userId]);
 
   const validDate = readingSchema.shape.date.safeParse(date);
-  const items = useMemo(() => meters.map(meter => {
+  const known = useMemo(() => meters.map(meter => {
+    const history = data[meter.id] ?? { contracts: [], ratesByContract: {}, readings: [] };
+    return { meter, check: readingChecker(meter, history), last: latestReading(history.readings), unit: readingUnit(meter.type) };
+  }), [meters, data]);
+  const items = known.map(({ meter, check: checkInput, last, unit }) => {
     const row = rows[meter.id] ?? emptyRow;
-    const known = data[meter.id] ?? { contracts: [], ratesByContract: {}, readings: [] };
-    const check = checkReading(meter, known, date, row.value);
+    const check = checkInput(date, row.value);
     const pending = row.failure === 'uncertain';
     const ready = !row.saved && row.failure !== 'unreadable' && (pending || (check.value !== null && (!check.problem || (check.problem.kind === 'confirm' && row.accepted))));
-    return { meter, row, check, ready, pending, last: latestReading(known.readings), unit: meter.type === 'gas' ? 'm³' : 'kWh' };
-  }), [meters, data, rows, date]);
+    return { meter, row, check, ready, pending, last, unit };
+  });
   const ready = items.filter(item => item.ready);
   const dirty = items.some(({ row }) => !row.saved && row.value.trim() !== '');
 
-  useEffect(() => {
-    if (!dirty && !busy) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [dirty, busy]);
+  useUnloadGuard(dirty || busy);
 
   const change = (id: string, patch: Partial<Row>) => setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
 

@@ -13,6 +13,7 @@ import { Input } from './ui/input';
 import { SegmentedControl } from './ui/segmented-control';
 import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupText } from './ui/input-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { useUnloadGuard } from './use-unload-guard';
 
 type Draft = { period: Contract; args: ReturnType<typeof settlementPayload>; kind: string; amount: string; date: string };
 const dateLabel = (value: string) => formatDate(value, 'de-DE');
@@ -45,12 +46,7 @@ export function BillingSettlement({ meter, period, onSaved, onEnd }: {
     const frame = requestAnimationFrame(() => heading.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open, discard, success]);
-  useEffect(() => {
-    if (!open || success || !(dirty || uncertain || busy)) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, success, dirty, uncertain, busy]);
+  useUnloadGuard(open && !success && (dirty || uncertain || busy));
   function begin() {
     const value = period.settlement_amount;
     const initialKind = value == null ? '' : value >= 0 ? 'refund' : 'due';

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { useUnloadGuard } from './use-unload-guard';
 
 export function PeriodEndDialog({ period, open, onClose, onSaved, returnFocus }: {
   period: Contract; open: boolean; onClose: () => void; onSaved: (period: Contract) => void;
@@ -21,12 +22,7 @@ export function PeriodEndDialog({ period, open, onClose, onSaved, returnFocus }:
   useEffect(() => {
     if (open) { setValue(inclusiveEnd(period)); setError(''); setDiscard(false); }
   }, [open, period]);
-  useEffect(() => {
-    if (!open || !dirty) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, dirty]);
+  useUnloadGuard(open && dirty);
   function close() {
     if (inFlight.current) return;
     if (dirty) setDiscard(true); else onClose();

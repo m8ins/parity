@@ -1,10 +1,10 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { Meter, MeterData } from "@/lib/types"
-import { loadMeterData } from "@/lib/contracts"
+import { loadMeters } from "@/lib/contracts"
 import { ContractForm } from "./contract-form"
 import { ContractCard } from "./contract-card"
 import { Button } from "@/components/ui/button"
@@ -33,7 +33,9 @@ export function Dashboard({
     const router = useRouter()
     const [meters, setMeters] = useState<Meter[]>(initialMeters)
     const [data, setData] = useState<Record<string, MeterData>>(initialData)
-    useEffect(() => { setMeters(initialMeters); setData(initialData) }, [initialMeters, initialData])
+    // A refresh delivers new server data: take it over in the same render.
+    const [source, setSource] = useState(initialData)
+    if (source !== initialData) { setSource(initialData); setMeters(initialMeters); setData(initialData) }
     const [overviewLoadError, setOverviewLoadError] = useState(false)
     const [isFormExpanded, setIsFormExpanded] = useState(false)
 
@@ -56,17 +58,9 @@ export function Dashboard({
 
     const fetchData = async () => {
         try {
-            const { data: metersData, error: metersError } = await supabase
-                .from('meters')
-                .select('*')
-                .order('created_at', { ascending: true })
-            if (metersError || !metersData) throw metersError || new Error('Keine Übersicht erhalten')
-            const newData: Record<string, MeterData> = {}
-            for (const meter of metersData) {
-                newData[meter.id] = await loadMeterData(supabase, meter.id)
-            }
-            setMeters(metersData as Meter[])
-            setData(newData)
+            const loaded = await loadMeters(supabase)
+            setMeters(loaded.meters)
+            setData(loaded.data)
             setOverviewLoadError(false)
         } catch {
             setOverviewLoadError(true)

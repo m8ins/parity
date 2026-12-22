@@ -7,6 +7,7 @@ import { MeterManagementError, renameMeter } from '@/lib/meter-management';
 import type { Meter } from '@/lib/types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { useUnloadGuard } from './use-unload-guard';
 
 export function InlineMeterName({ meter, editing, onEditingChange, onSaved, triggerRef }: {
   meter: Meter; editing: boolean; onEditingChange: (editing: boolean) => void; onSaved: (meter: Meter) => void; triggerRef: RefObject<HTMLButtonElement | null>;
@@ -19,12 +20,7 @@ export function InlineMeterName({ meter, editing, onEditingChange, onSaved, trig
   useEffect(() => {
     if (editing) { input.current?.focus(); input.current?.select(); }
   }, [editing]);
-  useEffect(() => {
-    if (!editing || name === meter.name) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [editing, name, meter.name]);
+  useUnloadGuard(editing && name !== meter.name);
   function close() {
     if (busy.current) return;
     onEditingChange(false); setError('');

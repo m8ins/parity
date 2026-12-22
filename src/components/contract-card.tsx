@@ -22,8 +22,7 @@ function Footer({ outcome, rates, today }: { outcome: PeriodOutcome; rates: Rate
   </div>;
   const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
   if (abschlag === undefined) return null;
-  const recorded = plan?.upcoming ?? plan?.current;
-  const drop = plan?.recommended === recorded ? plan?.later.find(rate => rate.abschlag < recorded!) : undefined;
+  const drop = plan && plan.recommended === plan.recorded ? plan.later.find(rate => rate.abschlag < plan.recorded) : undefined;
   return <div className="meter-card-foot">
     <span>Abschlag {plan?.upcoming != null ? `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}` : price(abschlag)}</span>
     {plan?.recommended != null
@@ -39,7 +38,7 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
   const rates = contract ? meterData.ratesByContract[contract.id] ?? [] : [];
   const outcome = periodOutcome(meter, contract, meterData.readings, rates, today);
   const { state, balance, hint, projection } = outcome;
-  const series = state === 'forecast' && projection ? balanceSeries(contract, rates, projection, today) : null;
+  const series = state === 'forecast' && projection ? balanceSeries(projection) : null;
   return <section className="meter-card" data-meter-id={meter.id}>
     <div className="meter-card-head">
       <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>

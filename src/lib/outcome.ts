@@ -1,4 +1,4 @@
-import { calculateProjection, estimateWindow } from './calculations';
+import { calculateProjection, estimateWindow, readingsInPeriod } from './calculations';
 import { periodIsFinished, shiftDate } from './billing-period';
 import { paymentPlan, type PaymentPlan } from './payment-plan';
 import type { ProjectionResult } from './calculations';
@@ -30,10 +30,10 @@ export interface PeriodOutcome {
   plan: PaymentPlan | null;
 }
 
-function missing(projection: ProjectionResult | null, rates: Rate[], readings: number): PeriodOutcome['hint'] {
+function missing(projection: ProjectionResult | null, rates: Rate[], readings: Reading[], inPeriod: number): PeriodOutcome['hint'] {
   if (rates.some((rate, index) => rates.some((other, i) => i !== index && other.effective_from === rate.effective_from))) return { title: 'Preise sind doppelt erfasst', next: 'Für dasselbe Datum gibt es mehrere Einträge. Prüfe sie unter Vertrag.' };
   if (!projection) {
-    if (readings < 2) return { title: readings === 0 ? 'Noch keine Ablesung' : 'Noch eine Ablesung fehlt', next: 'Nach zwei Ablesungen siehst du hier, ob dein Abschlag reicht.' };
+    if (inPeriod < 2) return { title: inPeriod === 1 ? 'Noch eine Ablesung fehlt' : readings.length ? 'Noch keine Ablesung im Abrechnungsjahr' : 'Noch keine Ablesung', next: 'Nach zwei Ablesungen siehst du hier, ob dein Abschlag reicht.' };
     return { title: 'Noch keine Prognose möglich', next: 'Prüfe, ob die Ablesungen aufsteigen und bei Gas ein Umrechnungsfaktor hinterlegt ist.' };
   }
   if (projection.projectedYearlyConsumption === null) return { title: 'Noch zu früh für eine Prognose', next: 'Dafür fehlt Verbrauch aus der Heizzeit. Trag Stände aus dem letzten Winter nach, zum Beispiel Anfang und Ende deiner letzten Rechnung.' };
@@ -47,7 +47,7 @@ export function periodOutcome(meter: Meter, contract: Contract | null, readings:
   if (!contract) return { state: 'none', balance: null, hint: { title: 'Kein Abrechnungsjahr' }, start: '', lastDay: '', assumed: false, projection: null, plan: null };
   const { start, end } = estimateWindow(contract, today);
   const projection = calculateProjection(meter, contract, readings, rates, today);
-  const hint = missing(projection, rates, readings.length);
+  const hint = missing(projection, rates, readings, readingsInPeriod(contract, readings, today).length);
   const settled = contract.settlement_amount != null;
   const finished = periodIsFinished(contract, today);
   const balance = settled ? contract.settlement_amount! : hint ? null : projection!.difference;

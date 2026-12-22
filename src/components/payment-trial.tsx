@@ -8,6 +8,7 @@ import type { PaymentPlan } from '@/lib/payment-plan';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Meter, Rate } from '@/lib/types';
 import { Button } from './ui/button';
+import { useUnloadGuard } from './use-unload-guard';
 
 const problems = {
   rejected: 'Der Abschlag wurde nicht eingetragen, weil sich die Daten geändert haben. Lade die Seite neu und versuche es noch einmal.',
@@ -29,19 +30,14 @@ export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, o
   const draft = useRef<ConditionDraft | null>(null);
   const inFlight = useRef(false);
   const confirm = useRef<HTMLButtonElement>(null);
-  const recorded = plan.upcoming ?? plan.current;
+  const recorded = plan.recorded;
   const changed = amount !== recorded;
   const target = changed ? amount : plan.recommended;
   const later = target === null ? [] : plan.later.filter(rate => rate.abschlag !== target).map(rate => longDay(rate.from));
   const uncertain = problem === 'uncertain';
   const locked = busy || uncertain;
   useEffect(() => { if (asking) confirm.current?.focus(); }, [asking]);
-  useEffect(() => {
-    if (!locked) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [locked]);
+  useUnloadGuard(locked);
 
   const attempt = (next: number) => { onAmount(Math.max(0, next)); setAsking(false); setProblem(null); setSaved(''); };
   async function record() {

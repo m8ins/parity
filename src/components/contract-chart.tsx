@@ -4,7 +4,7 @@ import { useId, useMemo } from "react"
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts"
 import { ChartDataPoint } from "@/lib/calculations"
 
-export function ContractChart({ data, unit }: { data: ChartDataPoint[]; unit: string }) {
+export function ContractChart({ data }: { data: ChartDataPoint[] }) {
     const gradientId = useId().replaceAll(':', '')
     const monthTicks = useMemo(() => data.filter((point, index) => index === 0 || index === data.length - 1 ||
         point.date.slice(0, 7) !== data[index - 1].date.slice(0, 7)).map(point => point.date), [data])
@@ -38,7 +38,7 @@ export function ContractChart({ data, unit }: { data: ChartDataPoint[]; unit: st
                     />
                     <YAxis
                         width="auto"
-                        label={{ value: unit, position: 'top', offset: 16, fill: 'var(--sys-color-content-secondary)', fontSize: 'var(--ref-step--1)' }}
+                        label={{ value: 'kWh', position: 'top', offset: 16, fill: 'var(--sys-color-content-secondary)', fontSize: 'var(--ref-step--1)' }}
                         stroke="var(--sys-color-content-secondary)"
                         fontSize="var(--ref-step--1)"
                         tickLine={false}
@@ -53,7 +53,7 @@ export function ContractChart({ data, unit }: { data: ChartDataPoint[]; unit: st
                         formatter={(value, name) => {
                             const numValue = typeof value === 'number' ? value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : '—'
                             return [
-                                `${numValue} ${unit}`,
+                                `${numValue} kWh`,
                                 name === 'projected' ? 'Hochrechnung' : 'Aus Ablesungen'
                             ]
                         }}

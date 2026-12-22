@@ -24,12 +24,12 @@ describe('Verstehen', () => {
   ])('uses the matching status for %s without a color-only outcome', (scenario, index, expected) => {
     const { container } = show(String(scenario), Number(index));
     expect(container.querySelector('.understand-result')).toHaveClass(String(expected));
-    expect(container.querySelector('.understand-result')).toHaveTextContent(/Nachzahlung|Erstattung|Preise fehlen/);
+    expect(container.querySelector('.understand-result')).toHaveTextContent(/Nachzahlung|Erstattung|ausgeglichen|Preise fehlen/);
   });
 
   it('names the observation interval, assumption and payment basis without claiming actual payments', async () => {
     show('electricity');
-    expect(screen.getByRole('heading', { name: /62,09 € Nachzahlung/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Voraussichtlich 62 € Nachzahlung' })).toBeInTheDocument();
     expect(screen.getByText('Kosten und Abschlag').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Ablesungen').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Verbrauchsdiagramm').compareDocumentPosition(screen.getByText('Kosten und Abschlag')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -74,11 +74,11 @@ describe('Verstehen', () => {
     expect(screen.getAllByText(/3.040 kWh/).length).toBeGreaterThan(0);
     missing.unmount();
     show('zero');
-    expect(screen.getByText('Keine Nachzahlung erwartet')).toBeInTheDocument();
+    expect(screen.getByText('Voraussichtlich ausgeglichen')).toBeInTheDocument();
   });
   it('explains zero or one reading without inventing zero consumption', () => {
     const empty = show('none');
-    expect(screen.getByText(/Erfasse zwei Zählerstände/)).toBeInTheDocument();
+    expect(screen.getByText(/^Noch keine Ablesung im Abrechnungsjahr\. Nach zwei Ablesungen/)).toBeInTheDocument();
     expect(screen.queryByText('0 kWh')).not.toBeInTheDocument();
     empty.unmount();
     show('one');
