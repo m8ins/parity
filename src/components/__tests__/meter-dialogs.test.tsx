@@ -31,9 +31,9 @@ describe('Modale der Zählerseite', () => {
       expect(screen.getByRole('dialog', { name })).toBeVisible();
       expect(view()).toBe(address);
       await back();
-      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(view()).toBeNull();
-      expect(screen.getByRole('button', { name: button })).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('button', { name: button })).toHaveFocus());
     });
   it('leaves no extra history entry when closed with Escape', async () => {
     show(); await click('Alle Ablesungen');

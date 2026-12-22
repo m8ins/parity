@@ -2,6 +2,8 @@ import { useEffect, type RefObject } from 'react';
 
 /** A slow drag closes from this share of the sheet's height, a flick from this speed (px per ms). */
 const CLOSE_SHARE = 0.3, FLICK_SPEED = 0.5, FLICK_MIN = 24;
+/** Moved up again by this much (px), the sheet stays. Less is a finger rolling off. */
+const PUSH_BACK = 24;
 /** Up to here (px) it is still a tap. Below 10, where iOS starts its own scrolling. */
 const SLOP = 6;
 /** A finger resting this long (ms) before it lifts is no flick. */
@@ -25,7 +27,7 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
 
     const listeners = new AbortController(), { signal } = listeners;
     let start: { x: number; y: number } | null = null;
-    let dragging = false, offset = 0, speed = 0, movedAt = 0;
+    let dragging = false, offset = 0, deepest = 0, speed = 0, movedAt = 0;
 
     const settle = () => {
       sheet.style.transition = 'transform var(--sys-duration-fold) var(--sys-ease)';
@@ -46,7 +48,7 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
       if (target === document.activeElement && target.matches('input, textarea')) return;
       if (!atTop(target, sheet)) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-      offset = 0; movedAt = event.timeStamp;
+      offset = 0; deepest = 0; movedAt = event.timeStamp;
       // If the touched element is replaced while dragging, its events no longer reach the sheet.
       target.addEventListener('touchend', onEnd, { signal });
       target.addEventListener('touchcancel', cancel, { signal });
@@ -64,13 +66,12 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
       event.preventDefault();
       const next = Math.max(0, y);
       speed = (next - offset) / Math.max(1, event.timeStamp - movedAt);
-      offset = next; movedAt = event.timeStamp;
+      offset = next; deepest = Math.max(deepest, next); movedAt = event.timeStamp;
       sheet.style.transform = `translateY(${offset}px)`;
     };
     const onEnd = (event: TouchEvent) => {
-      const moving = event.timeStamp - movedAt < REST;
-      const flick = moving && speed > FLICK_SPEED && offset > FLICK_MIN;
-      const pushedBack = moving && speed < -0.1;
+      const flick = speed > FLICK_SPEED && offset > FLICK_MIN && event.timeStamp - movedAt < REST;
+      const pushedBack = deepest - offset > PUSH_BACK;
       if (!dragging || pushedBack || !flick && offset < sheet.offsetHeight * CLOSE_SHARE) { cancel(); return; }
       start = null; dragging = false;
       button.click();

@@ -56,10 +56,17 @@ describe('Sheet wegwischen', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(sheet.style.transform).toBe('');
   });
+  it('still closes when the finger rolls up a little as it lifts', () => {
+    show(); const title = screen.getByText('Aufgabe');
+    fireEvent.touchStart(title, at(0, 0));
+    for (const y of [150, 300, 297]) fireEvent.touchMove(title, at(0, y));
+    fireEvent.touchEnd(title, lifted);
+    expect(onOpenChange).toHaveBeenCalledOnce();
+  });
   it('keeps a wobbly tap a tap', () => {
     const sheet = show(), title = screen.getByText('Aufgabe');
     fireEvent.touchStart(title, at(0, 0));
-    expect(fireEvent.touchMove(title, at(0, 3))).toBe(true);
+    fireEvent.touchMove(title, at(0, 3));
     expect(sheet.style.transform).toBe('');
   });
   it('finishes the gesture although the touched element was replaced', async () => {

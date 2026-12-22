@@ -153,7 +153,7 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
     padding-bottom: max(var(--sys-inset-surface), env(safe-area-inset-bottom));
     animation: sheet-enter var(--sys-duration-fold) var(--sys-ease);
   }
-  .parity-dialog[data-slot=dialog-content][data-state=closed] { animation: sheet-leave var(--sys-duration-fold) var(--sys-ease) forwards; pointer-events: none; }
+  .parity-dialog[data-slot=dialog-content][data-state=closed] { animation: sheet-leave var(--sys-duration-fold) var(--sys-ease) forwards; pointer-events: none !important; /* Radix sets auto inline. */ }
   /* The grip shows that the sheet can be swiped down. */
   .parity-dialog:has(> .parity-close)::before { content: ''; position: absolute; top: 6px; left: 50%; width: 2.25rem; height: 4px; translate: -50% 0; border-radius: 2px; background: var(--sys-color-border-default); }
 }
