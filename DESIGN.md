@@ -58,7 +58,7 @@ components:
 
 **„Am Ende lieber was zurück.“** Parity warnt früh, wenn der Abschlag nicht reicht. Kommt am Ende etwas zurück, umso besser. Eine Nachzahlung ist schlimmer als eine Erstattung, und genau so behandelt die App beides: Sie warnt vor der einen und drängt bei der anderen nicht zum Senken des Abschlags.
 
-- **Außen laut, innen ruhig.** App-Icon und Login sind gelb. Die App selbst ist neutral.
+- **Außen laut, innen ruhig.** Gelb ist nur das App-Icon. Es steht auf dem Homescreen und über dem Login, alles andere ist neutral.
 - **Ein Ding ist groß.** Die große Zahl ist der Saldo, eine pro Zähler. Alles andere tritt zurück.
 - **Wenig Text.** Was sich aus Zahl und Wort ergibt, wird nicht erklärt.
 
@@ -68,7 +68,7 @@ Farben werden in OKLCH definiert. Gelb, Orange und Blau haben dasselbe Chroma (0
 
 | Rolle | Wert | Verwendung |
 | --- | --- | --- |
-| Gelb | `oklch(88% 0.16 92)` | Nur App-Icon und Login, immer mit Schwarz. Hex für Icon-Dateien: `#fdd343` |
+| Gelb | `oklch(88% 0.16 92)` | Nur im App-Icon, immer mit Schwarz. Der Login zeigt das Icon, aber keine gelbe Fläche. Hex für Icon-Dateien: `#fdd343` |
 | Schwarz | `oklch(20.5% 0 0)` | Text, Hauptbutton |
 | Grau | `oklch(52% 0 0)` | Nebensächliches |
 | Linie | `oklch(92.5% 0 0)` | Trennt und umrandet |
@@ -128,6 +128,7 @@ Zwei gleich große Balken, Kosten und Abschläge. Das Verhältnis ist 18 breit, 
 
 - **Hauptbutton:** schwarz mit hellem Text, höchstens einer pro Screen.
 - **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter abgetrennt der Abschlag. Reicht er, steht dort nur „reicht“. Reicht er nicht, steht daneben der Abschlag, mit dem das Jahr auf ±0 endet („115 € empfohlen“).
+- **Login:** App-Icon (64 px), Titel, ein Feld, ein Button, ohne Top Bar. Der Code per E-Mail ist der Standard, das Passwort ein leiser Link darunter.
 - **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, gespeichert wird einmal am Ende.
 
 Dialoge, Fokus, Fehlerzustände und Speichern folgen den Verhaltensregeln in [`docs/design-bestand.md`](docs/design-bestand.md).

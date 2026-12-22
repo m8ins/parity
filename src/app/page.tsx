@@ -11,7 +11,7 @@ export default async function Home() {
   if (authError && !isMissingSession(authError)) throw authError
 
   if (!user) {
-    return <AuthScreen notice="Bitte melde dich an, um deine Zähler zu öffnen." />
+    return <AuthScreen />
   }
 
   const { data: metersData, error: metersError } = await supabase
