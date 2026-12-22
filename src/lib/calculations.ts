@@ -31,7 +31,9 @@ export interface ChartDataPoint {
 export interface MonthlyUsage {
   /** First covered day. */ from: string;
   /** Day after the last covered one. */ to: string;
-  /** False when readings cover only a part of the calendar month. */ complete: boolean;
+  /** Days without usage: only a part of the calendar month is covered, or, as `gap`,
+   * days between `from` and `to` are missing because the meter was replaced. */
+  coverage: 'month' | 'part' | 'gap';
   /** In kWh; null: the gas factor is unknown for some of the days. */ consumption: number | null;
   /** With the share of the base price; null: a price is unknown for some of the days. */ cost: number | null;
   /** No reading close to its start or end, so its share of a longer interval is a guess. */ estimated: boolean;
@@ -344,16 +346,34 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
 // A reading this many days beside a month's start or end still separates the months:
 // only the few days between them are a guess, not the whole interval.
 const MONTH_BOUNDARY_DAYS = 3;
+/** Drops a mistyped reading: it breaks the order while the ones around it are in order.
+ * After a replaced meter the values stay low, so both readings are kept. */
+function withoutOutliers(sorted: Reading[]): Reading[] {
+  const kept: Reading[] = [];
+  sorted.forEach((reading, i) => {
+    const last = kept.at(-1), before = kept.at(-2);
+    if (last && reading.value < last.value) {
+      if (sorted[i + 1]?.value >= last.value) return;
+      if (before && reading.value >= before.value) kept.pop();
+    }
+    kept.push(reading);
+  });
+  return kept;
+}
 /** Usage and costs of every calendar month between readings, newest first and across
  * billing periods. Prices are those of the period a day belongs to. A falling
  * reading or a jump to a replaced meter is no usage, so those days are left out. */
 export function monthlyUsage(meter: Meter, contracts: Contract[], ratesByContract: Record<string, Conditions[]>, readings: Reading[], asOf: string): MonthlyUsage[] {
-  const history = distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0));
+  // Old and new meter may be read on the same day; the later entry is the new one.
+  const history = withoutOutliers(distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))));
   const { shares } = usageProfile(meter);
   const current = contracts.reduce((latest, { period_start }) => period_start > latest ? period_start : latest, '');
   const days = measuredDays(history, time => dayWeight(shares, time), afterMeterJump(meter, history, current));
-  const nearReading = (date: string) => history.some(r => Math.abs(Date.parse(r.date) - Date.parse(date)) <= MONTH_BOUNDARY_DAYS * DAY);
-  const months = new Map<string, Omit<MonthlyUsage, 'complete' | 'estimated'> & { days: number }>();
+  const near = (r: Reading, date: string) => Math.abs(Date.parse(r.date) - Date.parse(date)) <= MONTH_BOUNDARY_DAYS * DAY;
+  // Two different readings: a few days beside a single one are still a slice of a longer interval.
+  const separated = (from: string, to: string) => history.some((first, i) => near(first, from) && history.slice(i + 1).some(r => r.date > first.date && near(r, to)));
+  const months = new Map<string, Omit<MonthlyUsage, 'coverage' | 'estimated'> & { days: number }>();
   for (const [time, { usage }] of days) {
     const date = iso(time), key = date.slice(0, 7);
     const contract = contracts.find(c => c.period_start <= date && (!c.period_end || date < c.period_end));
@@ -368,7 +388,8 @@ export function monthlyUsage(meter: Meter, contracts: Contract[], ratesByContrac
   }
   return [...months].reverse().map(([key, { days: covered, ...month }]) => {
     const [year, number] = key.split('-').map(Number);
-    return { ...month, complete: covered === new Date(Date.UTC(year, number, 0)).getUTCDate(),
-      estimated: !nearReading(month.from) || !nearReading(month.to) };
+    return { ...month, estimated: !separated(month.from, month.to),
+      coverage: covered < (Date.parse(month.to) - Date.parse(month.from)) / DAY ? 'gap'
+        : covered === new Date(Date.UTC(year, number, 0)).getUTCDate() ? 'month' : 'part' };
   });
 }

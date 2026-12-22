@@ -16,8 +16,8 @@ function MonthlyUsageTable({ months }: { months: MonthlyUsage[] }) {
       <thead className="sr-only"><tr><th scope="col">Monat</th><th scope="col">Verbrauch</th><th scope="col">Kosten</th></tr></thead>
       {years.map(year => <tbody key={year}>
         <tr><th scope="rowgroup" colSpan={3}>{year}</th></tr>
-        {months.filter(month => month.from.startsWith(year)).map(({ from, to, complete, consumption, cost, estimated }) => <tr key={from}>
-          <th scope="row">{monthName.format(new Date(from))}{!complete && <span> {dayOfMonth(from)} bis {dayOfMonth(shiftDate(to, -1))}</span>}</th>
+        {months.filter(month => month.from.startsWith(year)).map(({ from, to, coverage, consumption, cost, estimated }) => <tr key={from}>
+          <th scope="row">{monthName.format(new Date(from))}{coverage !== 'month' && <span> {coverage === 'gap' ? 'mit Lücke' : `${dayOfMonth(from)} bis ${dayOfMonth(shiftDate(to, -1))}`}</span>}</th>
           <td>{consumption === null ? 'Umrechnung fehlt' : `${estimated ? 'ca. ' : ''}${kwh(consumption)}`}</td>
           <td>{cost === null ? consumption !== null && 'Preis fehlt' : euro(cost)}</td>
         </tr>)}
