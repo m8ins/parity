@@ -3,24 +3,33 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { checkReading } from '@/lib/reading-check';
+import { noCheck, readingChecker } from '@/lib/reading-check';
 import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
-import { formatReading, latestReading, localToday, readingSchema } from '@/lib/readings';
+import { longDay } from '@/lib/outcome';
+import { formatReading, latestReading, localToday, readingSchema, readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { Meter, MeterData } from '@/lib/types';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
+import { useUnloadGuard } from './use-unload-guard';
 
-interface Row { value: string; accepted: boolean; saved: string | null; failure: 'rejected' | 'uncertain' | 'storage' | 'unreadable' | null }
+interface Row { value: string; accepted: boolean; saved: string | null; failure: 'rejected' | 'uncertain' | 'storage' | 'unreadable' | null; /** Date of the unconfirmed request, whatever the form shows now. */ sentFor?: string }
 const emptyRow: Row = { value: '', accepted: false, saved: null, failure: null };
 const failures = {
   rejected: 'Dieser Stand wurde abgelehnt. Prüfe ihn und speichere noch einmal.',
-  uncertain: 'Noch nicht bestätigt. Beim nächsten Speichern wird derselbe Stand sicher noch einmal gesendet.',
+  uncertain: 'Beim nächsten Speichern wird derselbe Stand sicher noch einmal gesendet.',
   storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
   unreadable: 'Ein früherer Speicherversuch ist nicht lesbar. Schließe den Tab und öffne Parity neu.',
 };
+
+/** Says how many of the open readings get saved, so a forgotten meter stands out. */
+function saveLabel(ready: number, open: number) {
+  if (ready === 0) return 'Speichern';
+  if (open === 1) return 'Stand speichern';
+  return ready === open ? 'Alle Stände speichern' : `${ready} von ${open} Ständen speichern`;
+}
 
 /** All meters in one list: open one, type, next one, save once. Every reading is
  * its own protected request, so one failure never blocks or repeats another. */
@@ -46,30 +55,28 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
         const draft = loadReadingDraft(userId, meter.id);
         if (!draft) continue;
         drafts.current.set(meter.id, draft);
-        restored[meter.id] = { ...emptyRow, value: draft.displayValue, accepted: true, failure: 'uncertain' };
+        restored[meter.id] = { ...emptyRow, value: draft.displayValue, accepted: true, failure: 'uncertain', sentFor: draft.payload.date };
       } catch { restored[meter.id] = { ...emptyRow, failure: 'unreadable' }; }
     }
-    if (Object.keys(restored).length) setRows(restored);
+    if (Object.keys(restored).length) setRows(previous => ({ ...restored, ...previous }));
   }, [meters, userId]);
 
   const validDate = readingSchema.shape.date.safeParse(date);
-  const items = useMemo(() => meters.map(meter => {
+  const known = useMemo(() => meters.map(meter => {
+    const history = data[meter.id] ?? { contracts: [], ratesByContract: {}, readings: [] };
+    return { meter, check: readingChecker(meter, history), last: latestReading(history.readings), unit: readingUnit(meter.type) };
+  }), [meters, data]);
+  const items = known.map(({ meter, check: checkInput, last, unit }) => {
     const row = rows[meter.id] ?? emptyRow;
-    const known = data[meter.id] ?? { contracts: [], ratesByContract: {}, readings: [] };
-    const check = checkReading(meter, known, date, row.value);
+    const check = row.saved ? noCheck : checkInput(date, row.value);
     const pending = row.failure === 'uncertain';
     const ready = !row.saved && row.failure !== 'unreadable' && (pending || (check.value !== null && (!check.problem || (check.problem.kind === 'confirm' && row.accepted))));
-    return { meter, row, check, ready, pending, last: latestReading(known.readings), unit: meter.type === 'gas' ? 'm³' : 'kWh' };
-  }), [meters, data, rows, date]);
+    return { meter, row, check, ready, pending, last, unit };
+  });
   const ready = items.filter(item => item.ready);
   const dirty = items.some(({ row }) => !row.saved && row.value.trim() !== '');
 
-  useEffect(() => {
-    if (!dirty && !busy) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [dirty, busy]);
+  useUnloadGuard(dirty || busy);
 
   const change = (id: string, patch: Partial<Row>) => setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
 
@@ -95,13 +102,18 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
         change(meter.id, { saved: row.value, failure: null });
         continue;
       }
-      if (result.status === 'uncertain') drafts.current.set(meter.id, draft);
-      else {
-        drafts.current.delete(meter.id);
-        // Rejected on the server: nothing was written, a corrected value is a new request.
-        try { discardReadingDraft(userId, meter.id); } catch { /* storage stays unavailable */ }
+      // An unconfirmed request keeps its id: a new one could record the reading twice.
+      if (result.status === 'uncertain' || (result.status === 'storage' && drafts.current.has(meter.id))) {
+        drafts.current.set(meter.id, draft);
+        change(meter.id, { failure: 'uncertain', sentFor: draft.payload.date });
+        failed ||= meter.id;
+        continue;
       }
-      change(meter.id, { failure: result.status });
+      drafts.current.delete(meter.id);
+      // Rejected on the server: nothing was written, a corrected value is a new request.
+      try { discardReadingDraft(userId, meter.id); } catch { /* storage stays unavailable */ }
+      // A value sent for another day must not slip into the date shown now.
+      change(meter.id, { failure: result.status, accepted: false, ...(draft.payload.date !== date && { value: '' }) });
       failed ||= meter.id;
     }
     inFlight.current = false; setBusy(false);
@@ -117,31 +129,32 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
         <label htmlFor="reading-date">Datum</label>
-        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy || items.some(item => item.pending)} onChange={event => setDate(event.target.value)}
+        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => setDate(event.target.value)}
           aria-invalid={!validDate.success} />
       </div>
-      <Accordion type="single" collapsible value={open} onValueChange={setOpen}>
+      <Accordion type="single" collapsible value={open} onValueChange={id => { setOpen(id); requestAnimationFrame(() => inputs.current.get(id)?.focus()); }}>
         {items.map(({ meter, row, check, last, unit, pending }) => {
           const attention = Boolean(row.failure) || (check.problem && !row.accepted);
           const isOpen = open === meter.id;
-          const state = row.saved ? 'gespeichert' : isOpen ? last ? `zuletzt ${formatReading(last.value)}` : 'erster Stand' : attention ? 'prüfen' : row.value.trim() || 'offen';
+          const state = row.saved ? 'gespeichert' : isOpen ? last ? `zuletzt ${formatReading(last.value)}` : 'erster Stand' : attention ? 'prüfen' : row.value.trim() ? `${row.value.trim()} ${unit}` : 'Stand eintragen';
           const describedBy = `reading-feedback-${meter.id}`;
           return <AccordionItem key={meter.id} value={meter.id}>
             <AccordionTrigger>
               <span>{meter.name}</span>
-              <span className="reading-row-state" data-tone={!isOpen && attention ? 'check' : row.saved || (!isOpen && row.value.trim()) ? 'ok' : undefined}>{state}</span>
+              <span className="reading-row-state" data-tone={isOpen ? undefined : attention ? 'check' : 'ok'}>{state}</span>
             </AccordionTrigger>
             <AccordionContent>
               <div className="reading-figure">
                 <input ref={node => { if (node) inputs.current.set(meter.id, node); else inputs.current.delete(meter.id); }}
                   aria-label={`Zählerstand ${meter.name} in ${unit}`} aria-describedby={describedBy} aria-invalid={Boolean(attention)}
-                  inputMode="decimal" autoComplete="off" value={row.value} placeholder={last ? formatReading(last.value) : '0'}
+                  inputMode="decimal" autoComplete="off" value={row.value} placeholder="Neuer Stand"
                   readOnly={busy || pending || Boolean(row.saved) || row.failure === 'unreadable'}
                   onChange={event => change(meter.id, { value: event.target.value, accepted: false, failure: null })} />
                 <span aria-hidden="true">{unit}</span>
               </div>
               <div className="reading-feedback" id={describedBy} aria-live="polite">
-                {row.failure ? <p className="reading-warning">{failures[row.failure]}</p>
+                {row.failure ? <p className="reading-warning">{row.failure === 'uncertain' && `Noch nicht bestätigt: Stand vom ${longDay(row.sentFor!)}. `}{failures[row.failure]}</p>
+                  : row.saved ? <p>Gespeichert</p>
                   : check.problem && !row.accepted ? <>
                     <p className="reading-warning">{check.problem.text}</p>
                     {check.problem.kind === 'confirm' && <button type="button" className="text-action" onClick={() => change(meter.id, { accepted: true })}>Stimmt so</button>}
@@ -152,7 +165,7 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
         })}
       </Accordion>
       {message && <p className="form-error" role="alert">{message}</p>}
-      <Button type="submit" disabled={busy}>{busy ? 'Wird gespeichert …' : ready.length === 0 ? 'Speichern' : ready.length === 1 ? '1 Stand speichern' : `${ready.length} Stände speichern`}</Button>
+      <Button type="submit" disabled={busy}>{busy ? 'Wird gespeichert …' : saveLabel(ready.length, items.filter(item => !item.row.saved).length)}</Button>
     </form>
     <Dialog open={leaving} onOpenChange={setLeaving}>
       <DialogContent>

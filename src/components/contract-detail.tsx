@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { inclusiveEnd, shiftDate } from '@/lib/billing-period';
+import { inclusiveEnd } from '@/lib/billing-period';
 import { PeriodEndDialog } from './PeriodEndDialog';
 import { BillingSettlement } from './BillingSettlement';
 import { BillingContinuation } from './BillingContinuation';
+import { formatPeriodLabel } from '@/lib/contracts';
 import { formatDate } from '@/lib/date-utils';
-import { Contract, Meter, Reading, MeterData } from '@/lib/types';
-import { monthYear } from '@/lib/outcome';
-import { localToday } from '@/lib/readings';
+import { Meter, Reading, MeterData } from '@/lib/types';
+import { localToday, newestFirst, readingUnit } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
 import { meterView, type MeterView } from '@/lib/meter-view';
@@ -97,13 +97,9 @@ export function ContractDetail({
     window.scrollTo?.({ top: 0 });
     (viewHeading.current ?? renameButton.current)?.focus({ preventScroll: true });
   }, [view]);
-  const [readings, setReadings] = useState<Reading[]>(
-    [...initialData.readings].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    ),
-  );
+  const [readings, setReadings] = useState<Reading[]>(() => newestFirst(initialData.readings));
 
-  useEffect(() => setReadings([...initialData.readings].sort((a, b) => b.date.localeCompare(a.date))), [initialData.readings]);
+  useEffect(() => setReadings(newestFirst(initialData.readings)), [initialData.readings]);
 
   // Newest period first; default the view to it.
   const [selectedContractId, setSelectedContractId] = useState(
@@ -164,13 +160,7 @@ export function ContractDetail({
   });
 
   const handleReadingAdded = (reading: Reading) => {
-    setReadings((prev) => {
-      const next = [reading, ...prev];
-      next.sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      );
-      return next;
-    });
+    setReadings(previous => newestFirst([reading, ...previous]));
     router.refresh();
   };
 
@@ -182,9 +172,6 @@ export function ContractDetail({
 
   const today = asOf ?? localToday();
   const title = { understand: 'Verbrauch und Berechnung', manage: 'Abrechnungsjahr', rates: 'Preise und Abschlag', readings: 'Ablesungen' };
-  const periodLabel = (item: Contract) => item.period_end
-    ? `${monthYear(item.period_start)} bis ${monthYear(shiftDate(item.period_end, -1))}` : `seit ${monthYear(item.period_start)}`;
-  const subline = (item: Contract) => `${item.provider ? `${item.provider}, ` : ''}${periodLabel(item)}`;
 
   return (
     <main className="parity-page detail-page">
@@ -214,13 +201,13 @@ export function ContractDetail({
         {view !== 'readings' && contract && (contracts.length > 1 ? (
           <Select value={contract.id} onValueChange={id => { setSelectedContractId(id); setIsEditing(false); router.push(address(view, id), { scroll: false }); }}>
             <SelectTrigger className="period-select" aria-label="Abrechnungszeitraum">
-              <SelectValue>{subline(contract)}</SelectValue>
+              <SelectValue>{formatPeriodLabel(contract)}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" align="start">
-              {contracts.map(item => <SelectItem key={item.id} value={item.id}>{subline(item)}</SelectItem>)}
+              {contracts.map(item => <SelectItem key={item.id} value={item.id}>{formatPeriodLabel(item)}</SelectItem>)}
             </SelectContent>
           </Select>
-        ) : <p className="detail-subline">{subline(contract)}</p>)}
+        ) : <p className="detail-subline">{formatPeriodLabel(contract)}</p>)}
       </header>
       {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} returnFocus={() => menuButton.current?.focus()}
         onDeleted={() => { router.push('/'); router.refresh(); }} />}
@@ -231,7 +218,7 @@ export function ContractDetail({
       {view === 'manage' && <div>
           <div className="detail-toolbar">
         {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates}
-          onSelect={id => { setSelectedContractId(id); setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
+          onSelect={id => { setSelectedContractId(id); viewChanged.current = true; setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
           onReload={data => { setContracts(data.contracts); setRatesByContract(data.ratesByContract); }}
           onSaved={result => {
             setContracts(previous => [result.contract, ...previous.filter(item => item.id !== result.contract.id).map(item => item.id === result.previous.id ? result.previous : item)]);
@@ -406,7 +393,7 @@ export function ContractDetail({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Datum</TableHead>
-                      <TableHead className="text-right">Zählerstand ({meter.type === 'gas' ? 'm³' : 'kWh'})</TableHead>
+                      <TableHead className="text-right">Zählerstand ({readingUnit(meter.type)})</TableHead>
                       <TableHead><span className="sr-only">Aktionen</span></TableHead>
                     </TableRow>
                   </TableHeader>

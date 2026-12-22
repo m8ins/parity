@@ -4,22 +4,22 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { MeterType, Reading } from '@/lib/types';
-import { formatReading, localToday, readingSchema } from '@/lib/readings';
+import { formatReading, localToday, readingSchema, readingUnit } from '@/lib/readings';
 import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useUnloadGuard } from './use-unload-guard';
 
 export function ReadingDialog({
   meterId, userId, meterName = 'Zähler', meterType = 'electricity', lastReadingValue,
-  lastReading, children, onSuccess,
+  children, onSuccess,
 }: {
   meterId: string;
   userId: string;
   meterName?: string;
   meterType?: MeterType;
   lastReadingValue?: number;
-  lastReading?: Reading;
   children: React.ReactNode;
   onSuccess?: (reading: Reading) => void;
 }) {
@@ -42,8 +42,7 @@ export function ReadingDialog({
   const valueRef = useRef<HTMLInputElement>(null);
   const suppressHandleClick = useRef(false);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
-  const unit = meterType === 'gas' ? 'm³' : 'kWh';
-  const previousValue = lastReading?.value ?? lastReadingValue;
+  const unit = readingUnit(meterType);
   const dirty = value !== initialValue || date !== initialDate;
 
   useEffect(() => {
@@ -58,12 +57,7 @@ export function ReadingDialog({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open || !(dirty || uncertain || loading)) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, dirty, uncertain, loading]);
+  useUnloadGuard(open && (dirty || uncertain || loading));
 
   function requestClose() {
     if (saving.current) return;
@@ -76,7 +70,7 @@ export function ReadingDialog({
     const today = localToday();
     setInitialDate(today);
     setDate(today);
-    const prefill = previousValue === undefined ? '' : formatReading(previousValue);
+    const prefill = lastReadingValue === undefined ? '' : formatReading(lastReadingValue);
     setInitialValue(prefill);
     setValue(prefill);
     setErrors({});
@@ -135,7 +129,8 @@ export function ReadingDialog({
       return;
     }
     if (outcome.status === 'storage') {
-      request.current = null;
+      // An unconfirmed request keeps its id: a new one could record the reading twice.
+      if (!uncertain) request.current = null;
       setErrors({ save: 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.' });
       return;
     }

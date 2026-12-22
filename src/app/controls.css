@@ -101,10 +101,9 @@
   background: var(--button-background-active); color: var(--button-content-active); border-color: var(--button-border-active);
 }
 /* Only actual text links receive visited styling; button actions have no history. */
-a.parity-link:visited, a.understand-link:visited { color: var(--cmp-link-visited); }
-a.understand-link { color: var(--cmp-link-default); }
-a:is(.parity-link, .understand-link):hover { color: var(--cmp-link-hover); }
-a:is(.parity-link, .understand-link):active { color: var(--cmp-link-active); }
+a.parity-link:visited { color: var(--cmp-link-visited); }
+a.parity-link:hover { color: var(--cmp-link-hover); }
+a.parity-link:active { color: var(--cmp-link-active); }
 .parity-control-small { min-height: var(--sys-size-target-min); }
 .parity-control-icon { min-height: var(--sys-size-target-min); min-width: var(--sys-size-target-min); padding: var(--sys-gap-inline); }
 .parity-control:disabled {
@@ -171,8 +170,12 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
 .parity-accordion { overflow: hidden; background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-card); }
 .parity-accordion-item + .parity-accordion-item { border-top: var(--sys-border-width) solid var(--sys-color-border-default); }
 .parity-accordion-header { font: var(--sys-font-body); letter-spacing: inherit; }
-.parity-accordion-trigger { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sys-gap-item); width: 100%; min-height: 3.25rem; padding: var(--sys-gap-group) var(--sys-gap-item); text-align: start; cursor: pointer; border-radius: var(--sys-radius-surface); }
-.parity-accordion-trigger > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.parity-accordion-trigger { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sys-gap-item); width: 100%; min-height: 3.25rem; padding: var(--sys-gap-group) var(--sys-gap-item); text-align: start; cursor: pointer; }
+.parity-accordion-trigger > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.parity-accordion-trigger:hover { background: var(--sys-color-background-surface-2); }
+.parity-accordion-trigger[data-state=open]:hover { background: transparent; }
+.parity-accordion-trigger > svg { flex: none; align-self: center; width: 1rem; height: 1rem; margin-inline-start: calc(-1 * var(--sys-gap-inline)); color: var(--sys-color-content-secondary); transition: rotate var(--sys-duration-fold) var(--sys-ease); }
+.parity-accordion-trigger[data-state=open] > svg { rotate: 180deg; }
 .parity-accordion-trigger:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: calc(-1 * var(--sys-focus-width)); }
 .parity-accordion-content { overflow: hidden; }
 .parity-accordion-content[data-state=open] { animation: fold-open var(--sys-duration-fold) var(--sys-ease); }

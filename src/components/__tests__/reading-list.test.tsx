@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReadingList } from '../reading-list';
+import { localToday } from '@/lib/readings';
 import { readingFixture } from '@/lib/reading-fixture';
 
 const { rpc, getUser, push, refresh } = vi.hoisted(() => ({ rpc: vi.fn(), getUser: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
@@ -12,7 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 const [power, gas] = readingFixture.initialMeters, userId = readingFixture.user.id;
 const show = () => render(<ReadingList userId={userId} meters={readingFixture.initialMeters} data={readingFixture.initialData} />);
 const field = (name: string) => screen.getByRole('textbox', { name: new RegExp(name) });
-const openGas = () => userEvent.click(screen.getByRole('button', { name: /Gas/ }));
+const openGas = () => userEvent.click(screen.getByRole('button', { name: /^Gas/ }));
 const save = () => userEvent.click(screen.getByRole('button', { name: /speichern/i }));
 
 beforeEach(() => {
@@ -25,10 +26,14 @@ describe('Ablesen', () => {
   it('speichert mehrere Zähler mit einem Klick als getrennte Aufträge', async () => {
     show();
     await userEvent.type(field('Strom'), '24.500,5');
+    expect(screen.getByRole('button', { name: '1 von 2 Ständen speichern' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Gas.*Stand eintragen/ })).toBeVisible();
     await openGas();
+    await waitFor(() => expect(field('Gas')).toHaveFocus());
     expect(screen.queryByRole('textbox', { name: /Strom/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Strom.*24.500,5 kWh/ })).toBeVisible();
     await userEvent.type(field('Gas'), '8.500,123');
-    await userEvent.click(screen.getByRole('button', { name: '2 Stände speichern' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Alle Stände speichern' }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/'));
     expect(rpc.mock.calls.map(([, args]) => [args.p_payload.meter_id, args.p_payload.value])).toEqual([[power.id, 24500.5], [gas.id, 8500.123]]);
     expect(new Set(rpc.mock.calls.map(([, args]) => args.p_request_id)).size).toBe(2);
@@ -68,6 +73,46 @@ describe('Ablesen', () => {
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(rpc.mock.calls[1][1].p_request_id).not.toBe(rpc.mock.calls[0][1].p_request_id);
     expect(rpc.mock.calls[1][1].p_payload.value).toBe(24501);
+  });
+  it('behält nach teilweisem Speichern Stände und Meldungen auch mit frischen Serverdaten', async () => {
+    rpc.mockImplementationOnce(async (_name, { p_payload }) => ({ data: { id: 'new', ...p_payload }, error: null })).mockResolvedValueOnce({ data: null, error: { code: '22023' } });
+    const view = show();
+    await userEvent.type(field('Strom'), '24.500'); await openGas(); await userEvent.type(field('Gas'), '8.500'); await save();
+    expect(await screen.findByText(/wurde abgelehnt/)).toBeVisible();
+    const data = { ...readingFixture.initialData, [power.id]: { ...readingFixture.initialData[power.id], readings: [{ id: 'new', meter_id: power.id, date: localToday(), value: 24500, created_at: '' }] } };
+    view.rerender(<ReadingList userId={userId} meters={[...readingFixture.initialMeters]} data={data} />);
+    expect(field('Gas')).toHaveValue('8.500');
+    expect(screen.getByText(/wurde abgelehnt/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /Strom.*gespeichert/ }));
+    expect(screen.getByText('Gespeichert')).toBeVisible();
+    expect(field('Strom')).toHaveAttribute('aria-invalid', 'false');
+  });
+  it('nennt das Datum eines unbestätigten Standes und behält seine Kennung, wenn der Speicher ausfällt', async () => {
+    rpc.mockRejectedValueOnce(new Error('offline'));
+    const view = show();
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '2026-12-01' } });
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    await screen.findByText(/^Noch nicht bestätigt: Stand vom 1\. Dezember/);
+    view.unmount(); show();
+    expect(await screen.findByText(/^Noch nicht bestätigt: Stand vom 1\. Dezember/)).toBeVisible();
+    const broken = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('voll'); });
+    await save();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    broken.mockRestore();
+    await save();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
+  });
+  it('übernimmt einen abgelehnten Stand von einem anderen Tag nicht unter dem neuen Datum', async () => {
+    rpc.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: null, error: { code: '22023' } });
+    show();
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '2026-12-01' } });
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    await screen.findByText(/^Noch nicht bestätigt/);
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: localToday() } });
+    await save();
+    expect(await screen.findByText(/wurde abgelehnt/)).toBeVisible();
+    expect(field('Strom')).toHaveValue('');
   });
   it('fragt vor dem Verwerfen nach', async () => {
     show();

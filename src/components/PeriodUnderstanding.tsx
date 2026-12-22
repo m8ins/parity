@@ -2,31 +2,20 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Contract, Meter, Rate, Reading } from '@/lib/types';
-import { calculateProjection, estimateWindow, readingsInPeriod, usageProfile, type ProjectionResult } from '@/lib/calculations';
+import { estimateWindow, readingsInPeriod, usageProfile } from '@/lib/calculations';
+import { balanceWords, periodOutcome } from '@/lib/outcome';
 import { formatDate } from '@/lib/date-utils';
 import { periodIsFinished, shiftDate } from '@/lib/billing-period';
 import { localToday } from '@/lib/meter-setup';
-import { formatReading } from '@/lib/readings';
+import { formatReading, readingUnit } from '@/lib/readings';
 import { ContractChart } from './contract-chart';
 import { ContractMonthlyTable } from './contract-monthly-table';
 
 const money = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const quantity = (value: number) => value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const date = (value: string) => formatDate(value, 'de-DE');
-const outcome = (value: number) => value === 0 ? 'Keine Nachzahlung erwartet' : `${money(Math.abs(value))} ${value > 0 ? 'Erstattung' : 'Nachzahlung'}`;
-
-function forecastHint(result: ProjectionResult | null, sampleCount: number, ambiguous: boolean) {
-  if (ambiguous) return 'Konditionen sind für dasselbe Datum mehrfach erfasst. Bitte die Konditionshistorie prüfen.';
-  if (!result) {
-    if (sampleCount === 0) return 'Erfasse zwei Zählerstände für eine Prognose.';
-    if (sampleCount === 1) return 'Noch eine Ablesung für die Prognose nötig.';
-    return 'Ablesungen und Gasfaktoren prüfen: Die Prognose ist noch nicht möglich.';
-  }
-  if (result.projectedYearlyConsumption === null) return 'Noch zu früh für eine Prognose: Dafür fehlt Verbrauch aus der Heizzeit. Trage Zählerstände aus dem letzten Winter nach, zum Beispiel Anfangs- und Endstand deiner letzten Rechnung.';
-  if (result.projectedYearlyCost === null) return 'Preise fehlen. Die Kosten sind noch nicht schätzbar.';
-  if (result.difference === null) return 'Abschläge fehlen. Eine Nachzahlung ist noch nicht schätzbar.';
-  return null;
-}
+// A forecast speaks in whole euros like the overview; a recorded bill keeps its cents.
+const forecast = (value: number) => { const { amount, word } = balanceWords(value); return word === 'ausgeglichen' ? word : `${amount} ${word}`; };
 
 export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: {
   meter: Meter; contract: Contract | null; readings: Reading[]; rates: Rate[]; asOf?: string;
@@ -38,31 +27,27 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: 
   const laterYear = start !== contract.period_start;
   const samples = readingsInPeriod(contract, readings, today);
   const first = samples[0], last = samples.at(-1);
-  const result = calculateProjection(meter, contract, readings, rates, today);
+  const { projection: result, hint, plan } = periodOutcome(meter, contract, readings, rates, today);
+  const recommended = plan?.recommended ?? null;
   const settlement = contract.settlement_amount;
   const hasSettlement = settlement != null;
-  const adjustable = !completed && !hasSettlement;
   const difference = result?.difference;
-  const outcomeValue = hasSettlement ? settlement! : difference;
+  const outcomeValue = hasSettlement ? settlement : difference == null ? null : Math.round(difference);
   const resultClass = `understand-result ${outcomeValue == null || outcomeValue === 0 ? 'understand-result-neutral' : outcomeValue < 0 ? 'understand-result-due' : 'understand-result-refund'}`;
   // Stored later conditions would end a newly entered payment again.
-  const laterRates = result?.paymentChange && result.recommendedMonthlyPayment !== null
-    ? rates.filter(rate => rate.effective_from > result.paymentChange!.from && rate.effective_from < end && rate.abschlag !== result.recommendedMonthlyPayment)
-      .map(rate => rate.effective_from).sort() : [];
-  const ambiguous = rates.some((rate, index) => rates.some((other, otherIndex) => index !== otherIndex && rate.effective_from === other.effective_from));
-  const hint = forecastHint(result, samples.length, ambiguous);
+  const laterRates = recommended === null ? [] : plan!.later.filter(rate => rate.abschlag !== recommended).map(rate => date(rate.from));
   const lastDay = shiftDate(end, -1);
   const { shares, seasonal } = usageProfile(meter);
   const unknownStart = result && samples.length > 1 && first.date !== start &&
     <p className="text-sm text-muted-foreground">Aus Ablesungen: Verbrauch seit {date(first.date)}. Davor unbekannt; die Hochrechnung gilt ab Zeitraumstart.</p>;
   return <section className="understand" aria-label="Verbrauch und Kosten verstehen">
       {hasSettlement ? <div className={resultClass}>
-      <h2 className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : outcome(settlement!)}</h2>
+      <h2 className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : `${money(Math.abs(settlement))} ${settlement < 0 ? 'Nachzahlung' : 'Erstattung'}`}</h2>
       <p className="text-sm text-muted-foreground">Erfasste Schlussabrechnung{contract.settlement_date ? ` · ${date(contract.settlement_date)}` : ''}</p>
     </div> : difference != null ? <div className={resultClass}>
-      <h2 className="understand-outcome numeric">{difference === 0 ? outcome(difference) : `Voraussichtlich ${outcome(difference)}`}</h2>
+      <h2 className="understand-outcome numeric">{`Voraussichtlich ${forecast(difference)}`}</h2>
     </div> : null}
-    {!hasSettlement && hint && <div className="understand-result understand-result-neutral"><p>{hint}</p></div>}
+    {!hasSettlement && hint && <div className="understand-result understand-result-neutral"><p>{hint.title}. {hint.next}</p></div>}
       {result && <Tabs key={contract.id} defaultValue="chart" className="understand-views">
         <div className="understand-view-toolbar">
           <div className="understand-legend text-sm"><span>Aus Ablesungen</span><span>Hochrechnung</span></div>
@@ -74,7 +59,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: 
         <TabsContent value="chart">
           <section className="understand-chart" aria-label="Verbrauchsverlauf">
             {unknownStart}
-            <ContractChart data={result.chartData} unit="kWh" />
+            <ContractChart data={result.chartData} />
           </section>
         </TabsContent>
         <TabsContent value="monthly">
@@ -87,19 +72,19 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: 
           <div><dt>Geschätzte Kosten</dt><dd>{result.projectedYearlyCost === null ? 'Nicht berechenbar' : money(result.projectedYearlyCost)}</dd></div>
           <div><dt>Hinterlegte Abschläge</dt><dd>{result.currentYearlyPayment === null ? 'Nicht hinterlegt' : money(result.currentYearlyPayment)}</dd></div>
           <div><dt>Hochgerechneter Verbrauch</dt><dd>{result.projectedYearlyConsumption === null ? 'Nicht berechenbar' : `${quantity(result.projectedYearlyConsumption)} kWh`}</dd></div>
-          {hasSettlement && difference != null && <div><dt>Prognose</dt><dd>{outcome(difference)}</dd></div>}
-          {adjustable && result.paymentChange && result.recommendedMonthlyPayment !== null && <div><dt>Empfohlener Abschlag ab {date(result.paymentChange.from)}</dt><dd>{quantity(result.recommendedMonthlyPayment)} € / Monat</dd></div>}
-          {adjustable && difference != null && difference >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
+          {hasSettlement && difference != null && <div><dt>Prognose</dt><dd>{forecast(difference)}</dd></div>}
+          {plan && recommended !== null && <div><dt>Empfohlener Abschlag ab {date(plan.changeFrom)}</dt><dd>{quantity(recommended)} € / Monat</dd></div>}
+          {!completed && !hasSettlement && difference != null && Math.round(difference) >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
         </dl>
-        {adjustable && laterRates.length > 0 && <p className="text-sm text-muted-foreground">Der empfohlene Abschlag gilt bis zum Ende des Zeitraums. Trage ihn auch bei den Konditionen ab {laterRates.map(date).join(' und ')} ein.</p>}
+        {laterRates.length > 0 && <p className="text-sm text-muted-foreground">Der empfohlene Abschlag gilt bis zum Ende des Zeitraums. Trage ihn auch bei den Konditionen ab {laterRates.join(' und ')} ein.</p>}
         <p className="text-sm text-muted-foreground">Für den gesamten Zeitraum gerechnet, mit den hinterlegten Abschlägen. Tatsächliche Zahlungen sind nicht erfasst.</p>
       </details>}
       <details className="understand-section"><summary>Ablesungen</summary>
         {first ? <dl className="understand-totals numeric">
-          <div><dt>{date(first.date)}</dt><dd>{formatReading(first.value)} {meter.type === 'gas' ? 'm³' : 'kWh'}</dd></div>
-          {samples.length > 1 && <div><dt>{date(last!.date)}</dt><dd>{formatReading(last!.value)} {meter.type === 'gas' ? 'm³' : 'kWh'}</dd></div>}
+          <div><dt>{date(first.date)}</dt><dd>{formatReading(first.value)} {readingUnit(meter.type)}</dd></div>
+          {samples.length > 1 && <div><dt>{date(last!.date)}</dt><dd>{formatReading(last!.value)} {readingUnit(meter.type)}</dd></div>}
           {result && samples.length > 1 && <div><dt>Verbrauch dazwischen</dt><dd>{meter.type === 'gas' && <>{formatReading(last!.value - first.value)} m³ → </>}{quantity(result.observedConsumption)} kWh</dd></div>}
-          {!result && samples.length > 1 && last!.value >= first.value && <div><dt>Standdifferenz</dt><dd>{formatReading(last!.value - first.value)} {meter.type === 'gas' ? 'm³' : 'kWh'}</dd></div>}
+          {!result && samples.length > 1 && last!.value >= first.value && <div><dt>Standdifferenz</dt><dd>{formatReading(last!.value - first.value)} {readingUnit(meter.type)}</dd></div>}
         </dl> : <p>Noch keine Ablesung in diesem Zeitraum.</p>}
         {samples.length > 0 && <p className="text-sm text-muted-foreground">{samples.length} {samples.length === 1 ? 'Ablesung' : 'Ablesungen'} im Zeitraum{last?.date === end ? ' · einschließlich Abschlussstand' : ''}.</p>}
       </details>

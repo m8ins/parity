@@ -12,7 +12,7 @@ const show = (scenario: string, asOf = UNDERSTANDING_AS_OF, change: Partial<Cont
 describe('Zähler-Card', () => {
   it('beschreibt das Diagramm mit denselben Zahlen wie den Saldo', () => {
     show('electricity');
-    expect(screen.getByRole('img', { name: /Kosten .* €, Abschläge .* €, am Ende 62 € Nachzahlung/ })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Die Abschläge decken .* €, das ergibt 62 € Nachzahlung/ })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '62 € Nachzahlung, gemessen an null' })).toBeInTheDocument();
     expect(screen.getByText(/^\d+ € empfohlen$/)).toBeVisible();
   });
@@ -37,10 +37,19 @@ describe('Zähler-Card', () => {
     render(<ContractCard meter={meter} meterData={{ ...data, ratesByContract: { ...data.ratesByContract, [id]: [first, current, next, drop] } }} asOf="2026-09-15" />);
     expect(screen.getByText('ab 1. November zu niedrig')).toBeVisible();
   });
+  it('rät bei einem später sinkenden Abschlag nicht zu weniger', () => {
+    const { meter, data } = understandingFixture('electricity');
+    const id = data.contracts[0].id, [first, current] = data.ratesByContract[id];
+    const rates = [first, { ...current, abschlag: 200 }, { ...current, id: 'drop', effective_from: '2026-11-01', abschlag: 0 }];
+    render(<ContractCard meter={meter} meterData={{ ...data, ratesByContract: { ...data.ratesByContract, [id]: rates.map(rate => ({ ...rate, arbeitspreis: 45 })) } }} asOf="2026-09-15" />);
+    expect(screen.getByText('ab 1. November zu niedrig')).toBeVisible();
+    expect(screen.queryByText(/empfohlen/)).toBeNull();
+  });
   it('fragt nach dem Jahresende nach der Abrechnung', () => {
     show('electricity', '2027-01-05');
     expect(screen.getByText('Ist die Abrechnung da?')).toBeVisible();
     expect(screen.getByText('seit 31. Dezember vorbei')).toBeVisible();
+    expect(screen.getByText(/^Prognose \d+ € Nachzahlung$/)).toBeVisible();
     expect(screen.queryByRole('img')).toBeNull();
   });
   it('zeigt nach der Abrechnung das tatsächliche Ergebnis ohne Schätzung', () => {

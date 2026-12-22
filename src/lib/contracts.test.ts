@@ -26,19 +26,22 @@ describe('addOneYear', () => {
 describe('formatPeriodLabel', () => {
   it('shows the month range and provider', () => {
     // 2024-01-01 .. 2025-01-01 (exclusive) → Jan–Dec 2024.
-    expect(formatPeriodLabel(baseContract())).toBe('Jan 2024 – Dec 2024 · e.on');
+    expect(formatPeriodLabel(baseContract())).toBe('e.on, Januar 2024 bis Dezember 2024');
   });
   it('omits the provider when not set', () => {
     expect(formatPeriodLabel(baseContract({ provider: undefined }))).toBe(
-      'Jan 2024 – Dec 2024',
+      'Januar 2024 bis Dezember 2024',
     );
   });
-  it('spans into the next calendar year for a mid-year start', () => {
+  it('names a single month once', () => {
+    expect(formatPeriodLabel(baseContract({ period_end: '2024-02-01', provider: undefined }))).toBe('Januar 2024');
+  });
+  it('says since when a period without an end runs', () => {
     const c = baseContract({
       period_start: '2025-10-18',
       period_end: undefined, // unknown end stays open
       provider: undefined,
     });
-    expect(formatPeriodLabel(c)).toBe('Oct 2025 – open');
+    expect(formatPeriodLabel(c)).toBe('seit Oktober 2025');
   });
 });

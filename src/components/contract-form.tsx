@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDate } from '@/lib/date-utils'
+import { readingUnit } from '@/lib/readings'
 import { initialSetupValues, localToday, setupPayload, setupStepFields, validateSetup, type SetupValues } from '@/lib/meter-setup'
+import { useUnloadGuard } from './use-unload-guard'
 
 type Draft = { values: SetupValues; requestId: string; submitted: boolean; step: number }
 
@@ -49,12 +51,7 @@ export function ContractForm({ user_id, onSuccess, onCancel, onProtectionChange 
   }, [storageKey])
 
   useEffect(() => { onProtectionChange?.(!success && (dirty || uncertain), loading, uncertain) }, [dirty, loading, onProtectionChange, success, uncertain])
-  useEffect(() => {
-    if (!dirty && !uncertain) return
-    const protect = (event: BeforeUnloadEvent) => { event.preventDefault() }
-    window.addEventListener('beforeunload', protect)
-    return () => window.removeEventListener('beforeunload', protect)
-  }, [dirty, uncertain])
+  useUnloadGuard(dirty || uncertain)
 
   function change(key: keyof SetupValues, value: string) {
     setValues(previous => ({ ...previous, [key]: value, ...(key === 'type' ? { umrechnungsfaktor: value === 'gas' ? '' : '1' } : {}) }))
@@ -129,7 +126,7 @@ export function ContractForm({ user_id, onSuccess, onCancel, onProtectionChange 
   }
   if (success) return <div className="parity-form setup-success" role="status">
     <h2 ref={heading} tabIndex={-1}>Dein Zähler ist eingerichtet</h2>
-    <p><strong>{values.name}</strong> hat jetzt einen Abrechnungszeitraum, Konditionen und einen Anfangsstand von {values.reading_value} {values.type === 'gas' ? 'm³' : 'kWh'}.</p>
+    <p><strong>{values.name}</strong> hat jetzt einen Abrechnungszeitraum, Konditionen und einen Anfangsstand von {values.reading_value} {readingUnit(values.type)}.</p>
     <p>Den nächsten Stand trägst du oben unter „Ablesen“ ein. Für eine Prognose brauchst du mindestens zwei Ablesungen im Zeitraum.</p>
     <Button onClick={onSuccess}>Zur Übersicht</Button>
   </div>
@@ -159,7 +156,7 @@ export function ContractForm({ user_id, onSuccess, onCancel, onProtectionChange 
       {step === 2 && <>
         <p>Nutze einen abgelesenen Stand innerhalb des Zeitraums. Er bildet die Basis für deinen späteren Verbrauch.</p>
         {field('reading_date', 'Datum der Anfangsablesung', { type: 'date' })}
-        {field('reading_value', 'Anfangszählerstand', { unit: values.type === 'gas' ? 'm³' : 'kWh', placeholder: 'z. B. 12345,6' })}
+        {field('reading_value', 'Anfangszählerstand', { unit: readingUnit(values.type), placeholder: 'z. B. 12345,6' })}
         <div className="setup-summary"><h3>Das wird angelegt</h3><dl>
           <dt>Zähler</dt><dd>{values.name} · {values.type === 'gas' ? 'Gas' : 'Strom'}</dd>
           <dt>Zeitraum</dt><dd>{formatDate(values.period_start, 'de-DE')} bis {values.period_end ? formatDate(values.period_end, 'de-DE') + ' (Beginn nächste Periode)' : 'offen'}{values.provider ? ` · ${values.provider}` : ''}</dd>

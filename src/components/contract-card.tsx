@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { Balance, BalanceAxis, BalanceChart } from './balance-chart';
-import { euro, longDay, periodOutcome, price, type PeriodOutcome } from '@/lib/outcome';
+import { balanceWords, euro, longDay, periodOutcome, price, type PeriodOutcome } from '@/lib/outcome';
 import { activeRate } from '@/lib/calculations';
-import { balanceSeries } from '@/lib/payment-plan';
+import { costSeries } from '@/lib/payment-plan';
 import { localToday } from '@/lib/readings';
 import type { Meter, MeterData, Rate } from '@/lib/types';
 
@@ -16,14 +16,14 @@ function when({ state, lastDay, assumed }: PeriodOutcome) {
 function Footer({ outcome, rates, today }: { outcome: PeriodOutcome; rates: Rate[]; today: string }) {
   const { state, plan, projection, hint } = outcome;
   if (state === 'none') return null;
+  const forecast = projection?.difference != null && !hint ? balanceWords(projection.difference) : null;
   if (state === 'finished') return <div className="meter-card-foot">
-    <span>{projection?.difference != null && !hint ? `Prognose ${euro(Math.abs(projection.difference))}` : 'Keine Prognose'}</span>
+    <span>{forecast ? `Prognose ${forecast.amount} ${forecast.word}` : 'Keine Prognose'}</span>
     <span className="meter-card-advice">Abrechnung eintragen</span>
   </div>;
   const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
   if (abschlag === undefined) return null;
-  const recorded = plan?.upcoming ?? plan?.current;
-  const drop = plan?.recommended === recorded ? plan?.later.find(rate => rate.abschlag < recorded!) : undefined;
+  const drop = plan?.recommended != null && plan.recommended <= plan.recorded ? plan.later.find(rate => rate.abschlag < plan.recorded) : undefined;
   return <div className="meter-card-foot">
     <span>Abschlag {plan?.upcoming != null ? `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}` : price(abschlag)}</span>
     {plan?.recommended != null
@@ -39,7 +39,7 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
   const rates = contract ? meterData.ratesByContract[contract.id] ?? [] : [];
   const outcome = periodOutcome(meter, contract, meterData.readings, rates, today);
   const { state, balance, hint, projection } = outcome;
-  const series = state === 'forecast' && projection ? balanceSeries(contract, rates, projection, today) : null;
+  const series = state === 'forecast' && projection ? costSeries(projection) : null;
   return <section className="meter-card" data-meter-id={meter.id}>
     <div className="meter-card-head">
       <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>
@@ -50,7 +50,7 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
         : <p>{hint?.title}</p>}
     {series && <>
       <div className="meter-card-axis"><BalanceAxis balance={balance!} cost={projection!.projectedYearlyCost!} /></div>
-      <div className="meter-card-chart"><BalanceChart series={series} /></div>
+      <div className="meter-card-chart"><BalanceChart series={series} covered={projection!.currentYearlyPayment!} /></div>
     </>}
     <Footer outcome={outcome} rates={rates} today={today} />
   </section>;

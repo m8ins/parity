@@ -7,8 +7,8 @@ import { Button } from './ui/button';
 import { balanceWords, longDay, periodOutcome, price } from '@/lib/outcome';
 import { activeRate } from '@/lib/calculations';
 import { formatDate } from '@/lib/date-utils';
-import { balanceSeries } from '@/lib/payment-plan';
-import { formatReading } from '@/lib/readings';
+import { costSeries } from '@/lib/payment-plan';
+import { formatReading, readingUnit } from '@/lib/readings';
 import type { MeterView } from '@/lib/meter-view';
 import type { Contract, Meter, Rate, Reading } from '@/lib/types';
 
@@ -19,22 +19,22 @@ const settledYear = ({ period_start, period_end }: Contract) => {
 };
 
 export function MeterOverview({ meter, contract, contracts, readings, rates, today, onView, onRates }: {
-  meter: Meter; contract: Contract | null; contracts: Contract[]; readings: Reading[]; rates: Rate[]; today: string;
+  meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Rate[]; today: string;
   onView: (view: MeterView) => void; onRates: (rates: Rate[]) => void;
 }) {
   const [trial, setTrial] = useState<number | null>(null);
   const outcome = periodOutcome(meter, contract, readings, rates, today);
   const { state, hint, projection, plan, lastDay, assumed } = outcome;
-  const recorded = plan ? plan.upcoming ?? plan.current : 0;
+  const recorded = plan?.recorded ?? 0;
   const amount = trial ?? recorded;
   const trying = plan !== null && amount !== recorded;
   const balance = trying ? plan.balance(amount) : outcome.balance;
   // A settled year shows the real result; an estimate beside it would contradict it.
   const series = contract && projection && !hint && state !== 'settled'
-    ? balanceSeries(contract, rates, projection, today, trying ? { amount, from: plan.changeFrom } : undefined) : null;
+    ? costSeries(projection) : null;
   const rate = contract ? activeRate(rates, today < contract.period_start ? contract.period_start : today > lastDay ? lastDay : today) : undefined;
-  const unit = meter.type === 'gas' ? 'm³' : 'kWh';
-  const latest = [...readings].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  const unit = readingUnit(meter.type);
+  const latest = readings.slice(0, 3);
   const settled = contracts.filter(item => item.settlement_amount != null).slice(0, 3);
   const when = !contract ? '' : state === 'settled' ? `abgerechnet${contract.settlement_date ? ` am ${formatDate(contract.settlement_date, 'de-DE')}` : ''}`
     : trying ? `mit ${price(amount)} ab ${longDay(plan.changeFrom)}`
@@ -56,11 +56,10 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, tod
           </>}
         </div>
         {state === 'finished' && <div><Button variant="outline" onClick={() => onView('manage')}>Abrechnung eintragen</Button></div>}
-        {series && <div>
-          <BalanceChart series={series} />
+        {projection && <div>
+          {series && <BalanceChart series={series} covered={projection.projectedYearlyCost! + balance!} />}
           <button type="button" className="text-action text-action-quiet" onClick={() => onView('understand')}>Verbrauch und Berechnung</button>
         </div>}
-        {!series && projection && <div><button type="button" className="text-action text-action-quiet" onClick={() => onView('understand')}>Verbrauch und Berechnung</button></div>}
       </div>
       {contract && plan && <PaymentTrial key={contract.id} meter={meter} contract={contract} rates={rates} plan={plan} amount={amount} onAmount={setTrial} onRates={onRates} />}
       {state === 'forecast' && !plan && rate && <section className="payment-trial" aria-label="Abschlag">
