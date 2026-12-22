@@ -76,6 +76,14 @@ function daysInYear(date: Date) {
   const year = date.getUTCFullYear();
   return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
 }
+/** One day's usage in kWh and its costs, with the day's share of the base price.
+ * Gas without a known positive factor cannot yield a defensible kWh value. */
+function dayCost(meter: Meter, rate: Conditions | undefined, usage: number, time: number): { consumption: number | null; cost: number | null } {
+  const factor = meter.type === 'gas' ? rate?.umrechnungsfaktor : 1;
+  if (factor == null || !Number.isFinite(factor) || factor <= 0) return { consumption: null, cost: null };
+  const consumption = usage * factor, base = rate?.grundpreis, price = rate?.arbeitspreis;
+  return { consumption, cost: knownAmount(base) && knownAmount(price) ? base * 12 / daysInYear(new Date(time)) + consumption * price / 100 : null };
+}
 
 // A meter counts as seasonal when its strongest month exceeds its weakest by this.
 const SEASONAL_RATIO = 1.5;
@@ -163,11 +171,12 @@ function usableHistory(meter: Meter, readings: Reading[], start: string, until: 
 }
 
 /** Usage per day in meter units between readings: each interval keeps its measured
- * total, shared out by the monthly weights. Intervals that `skip` names have none. */
-function measuredDays(history: Reading[], weight: (time: number) => number, skip: (index: number) => boolean = () => false) {
+ * total, shared out by the monthly weights. A falling reading is no usage, and
+ * neither is the interval that ends with the reading at index `jump`. */
+function measuredDays(history: Reading[], weight: (time: number) => number, jump = 0) {
   const measured = new Map<number, { usage: number; interval: number }>();
   for (let i = 1; i < history.length; i++) {
-    if (skip(i)) continue;
+    if (i === jump || history[i].value < history[i - 1].value) continue;
     const from = Date.parse(history[i - 1].date), to = Date.parse(history[i].date);
     const used = history[i].value - history[i - 1].value, interval = (to - from) / DAY;
     let intervalWeight = 0;
@@ -295,16 +304,13 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
   for (let day = start; day < end; day += DAY) {
     const date = new Date(day), dateIso = iso(day);
     const rate = activeRate(rates, dateIso);
-    const factor = meter.type === 'gas' ? rate?.umrechnungsfaktor : 1;
-    // Gas without a known positive factor cannot yield a defensible kWh value.
-    if (factor == null || !Number.isFinite(factor) || factor <= 0) return null;
-    const daily = usage(day).usage * factor;
+    const daily = dayCost(meter, rate, usage(day).usage, day);
+    if (daily.consumption === null) return null;
     const monthlyPart = 12 / daysInYear(date);
-    consumption += daily;
+    consumption += daily.consumption;
     if (dateIso >= adjustFrom) monthsLeft += monthlyPart;
-    const base = rate?.grundpreis, price = rate?.arbeitspreis, payment = rate?.abschlag;
-    const priceKnown = knownAmount(base) && knownAmount(price);
-    if (priceKnown) cost += base * monthlyPart + daily * price / 100;
+    const payment = rate?.abschlag;
+    if (daily.cost !== null) cost += daily.cost;
     else costsKnown = false;
     if (knownAmount(payment)) {
       const paid = payment * monthlyPart;
@@ -328,7 +334,7 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     // Rounded up, so the only buffer is less than one euro per remaining month.
     recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
     paymentChange,
-    basis: Math.max(...Object.values(estimatedWeight)) === 0 ? null
+    basis: !estimatedWeight['earlier-years'] && !estimatedWeight['annual-level'] ? null
       : estimatedWeight['earlier-years'] >= estimatedWeight['annual-level'] ? 'earlier-years' : 'annual-level',
     basisStart: history[0].date, basisEnd: lastReading.date,
     chartData,
@@ -345,22 +351,18 @@ export function monthlyUsage(meter: Meter, contracts: Contract[], ratesByContrac
   const history = distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0));
   const { shares } = usageProfile(meter);
   const current = contracts.reduce((latest, { period_start }) => period_start > latest ? period_start : latest, '');
-  const jump = afterMeterJump(meter, history, current);
-  const days = measuredDays(history, time => dayWeight(shares, time), i => i === jump || history[i].value < history[i - 1].value);
+  const days = measuredDays(history, time => dayWeight(shares, time), afterMeterJump(meter, history, current));
   const nearReading = (date: string) => history.some(r => Math.abs(Date.parse(r.date) - Date.parse(date)) <= MONTH_BOUNDARY_DAYS * DAY);
-  const months = new Map<string, MonthlyUsage & { days: number }>();
-  for (const [time, { usage }] of [...days].sort(([a], [b]) => a - b)) {
+  const months = new Map<string, Omit<MonthlyUsage, 'complete' | 'estimated'> & { days: number }>();
+  for (const [time, { usage }] of days) {
     const date = iso(time), key = date.slice(0, 7);
     const contract = contracts.find(c => c.period_start <= date && (!c.period_end || date < c.period_end));
     const rate = contract && activeRate(ratesByContract[contract.id] ?? [], date);
-    const factor = meter.type === 'gas' ? rate?.umrechnungsfaktor : 1;
-    const used = factor && Number.isFinite(factor) && factor > 0 ? usage * factor : null;
-    const cost = used !== null && knownAmount(rate?.grundpreis) && knownAmount(rate?.arbeitspreis)
-      ? rate.grundpreis * 12 / daysInYear(new Date(time)) + used * rate.arbeitspreis / 100 : null;
-    const month = months.get(key) ?? { from: date, to: date, complete: false, consumption: 0, cost: 0, estimated: false, days: 0 };
+    const { consumption, cost } = dayCost(meter, rate, usage, time);
+    const month = months.get(key) ?? { from: date, to: date, consumption: 0, cost: 0, days: 0 };
     month.to = iso(time + DAY);
     month.days++;
-    month.consumption = used === null || month.consumption === null ? null : month.consumption + used;
+    month.consumption = consumption === null || month.consumption === null ? null : month.consumption + consumption;
     month.cost = cost === null || month.cost === null ? null : month.cost + cost;
     months.set(key, month);
   }

@@ -109,7 +109,6 @@
   --sys-color-border-utility-error: var(--ref-color-orange);
   --sys-color-content-utility-success: var(--ref-color-ink);
   --sys-color-chart-actual: var(--ref-color-ink);
-  --sys-color-chart-projected: var(--ref-color-ink);
   --sys-color-chart-payments: var(--ref-color-gray);
   --sys-shadow-card: 0 1px 2px rgb(0 0 0 / .05);
   --sys-shadow-popover: 0 1px 2px rgb(0 0 0 / .05);
