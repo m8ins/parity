@@ -41,6 +41,14 @@ describe('recommended monthly payment', () => {
   it('counts an increase that is already entered', () => {
     expect(project('2025-06-15', [rate(80), rate(150, '2025-09-01')]).recommendedMonthlyPayment).toBeNull();
   });
+  it('evens out only when later stored payments are replaced too', () => {
+    const later = rate(110, '2025-11-01');
+    const { recommendedMonthlyPayment: amount, paymentChange } = project('2025-06-15', [rate(80), later]);
+    const entered = [rate(80), rate(amount!, paymentChange!.from)];
+    // The later entry still ends the new payment, so the same advice stands.
+    expect(project('2025-06-15', [...entered, later]).recommendedMonthlyPayment).toBe(amount);
+    expect(project('2025-06-15', [...entered, { ...later, abschlag: amount! }]).difference).toBeGreaterThanOrEqual(0);
+  });
   it('gives no advice once no full month is left or the payment is unknown', () => {
     const late = project('2025-12-05', [rate(80)]);
     expect(late.difference).toBeLessThan(0);

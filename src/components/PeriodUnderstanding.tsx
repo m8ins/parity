@@ -51,6 +51,10 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
   const difference = result?.difference;
   const outcomeValue = hasSettlement ? settlement! : difference;
   const resultClass = `understand-result ${outcomeValue == null || outcomeValue === 0 ? 'understand-result-neutral' : outcomeValue < 0 ? 'understand-result-due' : 'understand-result-refund'}`;
+  // Stored later conditions would end a newly entered payment again.
+  const laterRates = result?.paymentChange && result.recommendedMonthlyPayment !== null
+    ? rates.filter(rate => rate.effective_from > result.paymentChange!.from && rate.effective_from < end && rate.abschlag !== result.recommendedMonthlyPayment)
+      .map(rate => rate.effective_from).sort() : [];
   const ambiguous = rates.some((rate, index) => rates.some((other, otherIndex) => index !== otherIndex && rate.effective_from === other.effective_from));
   const hint = forecastHint(result, samples.length, ambiguous);
   const OutcomeTitle = compact ? 'p' : 'h2';
@@ -105,6 +109,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
           {adjustable && result.paymentChange && result.recommendedMonthlyPayment !== null && <div><dt>Empfohlener Abschlag ab {date(result.paymentChange.from)}</dt><dd>{quantity(result.recommendedMonthlyPayment)} € / Monat</dd></div>}
           {adjustable && difference != null && difference >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
         </dl>
+        {adjustable && laterRates.length > 0 && <p className="text-sm text-muted-foreground">Der empfohlene Abschlag gilt bis zum Ende des Zeitraums. Trage ihn auch bei den Konditionen ab {laterRates.map(date).join(' und ')} ein.</p>}
         <p className="text-sm text-muted-foreground">Für den gesamten Zeitraum gerechnet, mit den hinterlegten Abschlägen. Tatsächliche Zahlungen sind nicht erfasst.</p>
       </details>}
       <details className="understand-section"><summary>Ablesungen</summary>

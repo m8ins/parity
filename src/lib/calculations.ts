@@ -8,7 +8,8 @@ export interface ProjectionResult {
   currentYearlyPayment: number | null;
   difference: number | null;
   // Whole euros per month that would even out an expected shortfall when paid from
-  // paymentChange.from on. null: payments suffice, or nothing can be advised.
+  // paymentChange.from to the period's end, also in place of payments stored for
+  // later dates. null: payments suffice, or nothing can be advised.
   recommendedMonthlyPayment: number | null;
   // When a new payment can apply, what is paid until then and the months left to
   // pay it. null: too late in the period, or payments are unknown.
