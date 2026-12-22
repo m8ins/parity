@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContractDetail } from '../contract-detail';
@@ -12,6 +12,8 @@ const show = (scenario: string, period?: string) => {
   const { meter, data } = understandingFixture(scenario);
   return render(<ContractDetail initialMeter={meter} initialData={data} initialContractId={period} asOf={UNDERSTANDING_AS_OF} />);
 };
+// Open dialogs have an address; each test starts on the plain meter page.
+beforeEach(() => window.history.replaceState(null, '', '/'));
 describe('Zählerseite', () => {
   it('shows the expected annual usage and what the forecast is based on', () => {
     show('electricity');
@@ -66,9 +68,7 @@ describe('Zählerseite', () => {
     expect(screen.getByRole('button', { name: 'Details bearbeiten' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: meter.name }));
     await userEvent.click(screen.getByRole('button', { name: 'Alle Ablesungen' }));
-    expect(screen.getByRole('heading', { name: 'Ablesungen' })).toHaveFocus();
-    expect(screen.queryByRole('combobox', { name: 'Abrechnungszeitraum' })).toBeNull();
-    expect(screen.getAllByRole('row')).toHaveLength(data.readings.length + 1);
+    expect(within(screen.getByRole('dialog', { name: 'Ablesungen' })).getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });
   it('names the assumed end of a long-running open period', () => {
     const { meter, data } = understandingFixture('electricity');

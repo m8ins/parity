@@ -24,7 +24,7 @@ describe('billing period end', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Konditionen ändern' }));
     expect(screen.getByLabelText('Gültig ab')).toHaveValue('2026-11-16');
     expect(screen.getByLabelText('Gültig ab')).not.toHaveAttribute('max');
-    const input = screen.getByLabelText('Abschlag'); await userEvent.clear(input); await userEvent.type(input, '115');
+    const input = screen.getByLabelText('Abschlag', { selector: 'input' }); await userEvent.clear(input); await userEvent.type(input, '115');
     await userEvent.click(screen.getByRole('button', { name: 'Änderung prüfen' }));
     expect(screen.getByRole('heading', { name: /Neue Konditionen ab/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Neue Konditionen speichern' })).toBeInTheDocument();

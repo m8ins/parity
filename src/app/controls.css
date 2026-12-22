@@ -197,7 +197,6 @@ html[data-keyboard=true] :is([data-slot=select-item], [data-slot^=dropdown-menu-
 }
 [data-slot=dropdown-menu-item][data-variant=destructive] { color: var(--sys-color-content-utility-error); }
 [data-slot=dropdown-menu-item][data-variant=destructive][data-highlighted] { color: var(--sys-color-content-utility-error); }
-[data-slot=table] { font-variant-numeric: var(--sys-numeric-variant); }
 [data-slot=card], [data-slot=card-content], [data-slot=card-header], [data-slot=card-footer], [data-slot=tabs-content] { min-width: 0; }
 [data-slot=dialog-header], [data-slot=dialog-description], [data-slot=form-message] { overflow-wrap: anywhere; }
 fieldset { min-width: 0; }

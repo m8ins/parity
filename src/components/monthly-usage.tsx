@@ -15,7 +15,7 @@ const dayOfMonth = (date: string) => `${Number(date.slice(8))}.`;
 /** Only rendered while the dialog is open. */
 function MonthlyUsageTable({ months }: { months: MonthlyUsage[] }) {
   const years = [...new Set(months.map(month => month.from.slice(0, 4)))];
-  return <div className="monthly-usage-scroll" tabIndex={0} role="region" aria-label="Verbrauch und Kosten je Monat">
+  return <div className="list-dialog-scroll" tabIndex={0} role="region" aria-label="Verbrauch und Kosten je Monat">
     <table>
       <thead className="sr-only"><tr><th scope="col">Monat</th><th scope="col">Verbrauch</th><th scope="col">Kosten</th></tr></thead>
       {years.map(year => <tbody key={year}>
@@ -31,10 +31,10 @@ function MonthlyUsageTable({ months }: { months: MonthlyUsage[] }) {
 }
 
 /** Every month between readings, also from earlier billing years. `months`: newest first. */
-export function MonthlyUsageDialog({ months }: { months: MonthlyUsage[] }) {
-  return <Dialog>
+export function MonthlyUsageDialog({ months, open, onOpenChange }: { months: MonthlyUsage[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogTrigger className="text-action">Monatsverbrauch</DialogTrigger>
-    <DialogContent className="monthly-usage" aria-describedby={undefined}>
+    <DialogContent className="list-dialog" aria-describedby={undefined}>
       <DialogHeader>
         <DialogTitle>Monatsverbrauch</DialogTitle>
       </DialogHeader>

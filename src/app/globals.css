@@ -122,22 +122,24 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 
 /* Dated conditions: one protected task, existing foundation and controls. */
 .conditions, .condition-intro { display: grid; gap: var(--sys-gap-group); min-width: 0; }
+.conditions[hidden] { display: none; }
 .condition-intro h2 { font: var(--sys-font-section); }
 .condition-intro > button { justify-self: start; max-width: 100%; white-space: normal; height: auto; min-height: var(--sys-size-control-min); }
 .condition-values { display: grid; max-width: 38rem; width: 100%; }
-.condition-values > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: var(--sys-gap-inline) var(--sys-gap-group); min-width: 0; padding-block: var(--sys-gap-group); border-bottom: 1px solid var(--sys-color-border-weak); }
+.condition-values > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: var(--sys-gap-inline) var(--sys-gap-group); min-width: 0; padding-block: var(--sys-gap-group); }
+.condition-values > div + div { border-top: 1px solid var(--sys-color-border-weak); }
 .condition-values dd { overflow-wrap: anywhere; text-align: right; }
 .condition-entry { margin-top: var(--sys-gap-group); padding-block: var(--sys-gap-inline); border-top: 1px solid var(--sys-color-border-weak); }
 .condition-entry[open] > :not(summary) { margin-top: var(--sys-gap-group); }
-.conditions summary, .condition-dialog summary { cursor: pointer; overflow-wrap: anywhere; }
+.condition-dialog summary { cursor: pointer; overflow-wrap: anywhere; }
 .conditions .form-actions { flex-wrap: wrap; }
 .conditions .form-actions > button { max-width: 100%; white-space: normal; height: auto; min-height: var(--sys-size-control-min); }
-.conditions button, .condition-dialog button { overflow-wrap: anywhere; }
+.condition-dialog button { overflow-wrap: anywhere; }
 .condition-dialog[data-slot=dialog-content] { gap: var(--sys-gap-group); }
 .condition-dialog fieldset { display: grid; gap: var(--sys-gap-field); min-width: 0; }
 .condition-dialog .form-actions { margin-top: var(--sys-gap-group); }
 .condition-dialog .parity-form, .condition-dialog dd { min-width: 0; }
-.condition-dialog summary:focus-visible, .conditions summary:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
+.condition-dialog summary:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 
 .period-end-action { white-space: normal; height: auto; max-width: 100%; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .2em; }
 .period-end-dialog { overflow-wrap: anywhere; }
@@ -161,7 +163,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .meter-delete-title:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 
 .detail-toolbar { justify-content: space-between; margin-bottom: var(--sys-gap-group); }
-.detail-toolbar h2, .detail-readings h2 { font: var(--sys-font-section); }
 .detail-card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-inline); }
 .detail-toolbar > button { max-width: 100%; white-space: normal; height: auto; }
 .period-details { display: grid; }
@@ -172,7 +173,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .period-details dt, .period-details dd { font: var(--sys-font-support); }
 .period-details dt { display: flex; align-items: center; gap: var(--sys-gap-inline); }
 .period-details dd:has(button), .detail-end-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-gap-inline); }
-.detail-readings [data-slot=table-cell]:last-child { width: var(--sys-size-target-min); }
 @media (max-width: 639px) {
   .period-details > div { grid-template-columns: minmax(0, 1fr); }
 }
@@ -268,16 +268,20 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .meter-usage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sys-gap-item); font-variant-numeric: var(--sys-numeric-variant); }
 .balance-chart + .meter-usage { margin-top: var(--sys-gap-item); }
 /* Title and close button stay in place while the months scroll. */
-.monthly-usage[data-slot=dialog-content] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.monthly-usage-scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; }
-.monthly-usage-scroll:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: calc(-1 * var(--sys-focus-width)); }
-.monthly-usage table { width: 100%; font-variant-numeric: var(--sys-numeric-variant); }
-.monthly-usage th { font-weight: inherit; text-align: start; }
-.monthly-usage td { text-align: end; white-space: nowrap; padding-inline-start: var(--sys-gap-group); }
-.monthly-usage tbody :is(th, td) { padding-block: var(--sys-gap-inline); vertical-align: baseline; }
-.monthly-usage tr + tr :is(th, td) { border-top: var(--sys-border-width) solid var(--sys-color-border-weak); }
-.monthly-usage :is([scope=rowgroup], th span) { color: var(--sys-color-content-secondary); }
-.monthly-usage tbody + tbody [scope=rowgroup] { padding-top: var(--sys-gap-section); }
+.list-dialog[data-slot=dialog-content] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.list-dialog-scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; }
+.list-dialog-scroll:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: calc(-1 * var(--sys-focus-width)); }
+.list-dialog table { width: 100%; font-variant-numeric: var(--sys-numeric-variant); }
+.list-dialog th { font-weight: inherit; text-align: start; }
+.list-dialog td { text-align: end; white-space: nowrap; padding-inline-start: var(--sys-gap-group); }
+.list-dialog tbody :is(th, td) { padding-block: var(--sys-gap-inline); vertical-align: baseline; }
+.list-dialog tr + tr :is(th, td) { border-top: var(--sys-border-width) solid var(--sys-color-border-weak); }
+.list-dialog :is([scope=rowgroup], th span) { color: var(--sys-color-content-secondary); }
+.list-dialog tbody + tbody [scope=rowgroup] { padding-top: var(--sys-gap-section); }
+.list-dialog tr:has(.reading-delete) > * { vertical-align: middle; }
+.list-dialog tbody .reading-delete { width: var(--sys-size-target-min); padding-block: 0; color: var(--sys-color-content-secondary); }
+.list-dialog tbody .reading-confirm { padding: var(--sys-gap-group) 0; text-align: start; white-space: normal; }
+.reading-confirm > div { display: flex; justify-content: flex-end; gap: var(--sys-gap-inline); margin-top: var(--sys-gap-inline); }
 .payment-trial { display: grid; gap: var(--sys-gap-inline); font-variant-numeric: var(--sys-numeric-variant); }
 .payment-row, .payment-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--sys-gap-item); }
 .payment-row p { color: var(--sys-color-content-secondary); }
