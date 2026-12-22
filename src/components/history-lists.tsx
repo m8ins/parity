@@ -181,7 +181,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const unchanged = fields.filter(({ key }) => before && setupNumber(values[key]) === before[key]);
   const deletion = target ? deletionEffect(snapshot, target) : null;
   const range = conditionRange(contract, snapshot, date);
-  const beyondEstimate = !contract.period_end && date >= periodEnd(contract);
+  const beyondEstimate = !contract.period_end && date >= periodEnd(contract, today);
   function rangeLabel(rate: Rate) {
     const interval = conditionRange(contract, rates, rate.effective_from);
     return !interval ? 'Wirkt sich nicht auf den gewählten Zeitraum aus.' : interval.end ? `Bis einschließlich ${dateLabel(dayBefore(interval.end))}` : 'Gilt bis zur nächsten Änderung.';
@@ -213,7 +213,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
           : pendingDate ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => { setDate(sourceDate); setPendingDate(''); }}>Datum beibehalten</Button><Button onClick={() => applyDate(pendingDate)}>Werte neu übernehmen</Button></div>
           : step === 'success' ? <div className="form-actions setup-actions"><Button onClick={() => { setOpen(false); onUnderstand(); }}>Aktualisierte Einschätzung ansehen</Button></div>
           : <>
-            {beyondEstimate && step === 'review' && <p className="text-sm">Die Schätzung reicht bisher bis {dateLabel(dayBefore(periodEnd(contract)))}. Für die Kostenauswirkung ab diesem Datum lege das Zeitraumende fest.</p>}
+            {beyondEstimate && step === 'review' && <p className="text-sm">Die Schätzung reicht bisher bis {dateLabel(dayBefore(periodEnd(contract, today)))}. Für die Kostenauswirkung ab diesem Datum lege das Zeitraumende fest.</p>}
             {historical && <p className="text-sm">Diese Änderung passt die Schätzung eines vergangenen oder abgerechneten Zeitraums an. Eine erfasste Schlussabrechnung bleibt unverändert.</p>}
             {step === 'edit' ? <form noValidate onSubmit={review} className="parity-form">
               <fieldset disabled={busy || uncertain}>

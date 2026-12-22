@@ -79,49 +79,30 @@ describe('calculateProjection', () => {
   });
 
   it('calculates seasonal projection for gas correctly', () => {
-    // Gas in winter (Jan) should project LOWER than linear because Jan is heavily weighted.
+    // January to March carry 44 % of the gas profile but only a quarter of the days.
     // Use umrechnungsfaktor=1 to test pure seasonal distribution, not conversion.
-    const meter = createMeter('gas');
     const contract = createContract();
     const readings = createReadings([
       { date: '2024-01-01', value: 1000 },
-      { date: '2024-01-11', value: 1100 },
+      { date: '2024-04-01', value: 1440 },
     ]);
-    const rates = [createRate(9.33, { umrechnungsfaktor: 1 })];
+    const gas = calculateProjection(createMeter('gas'), contract, readings, [createRate(9.33)]);
+    const linear = calculateProjection(createMeter('electricity'), contract, readings, []);
 
-    const result = calculateProjection(meter, contract, readings, rates);
-
-    const elecMeter = createMeter('electricity');
-    const linearResult = calculateProjection(elecMeter, contract, readings, []);
-
-    expect(result?.projectedYearlyConsumption).not.toBe(
-      linearResult?.projectedYearlyConsumption,
-    );
-    // Jan is ~2x average weight, so gas projection should be roughly half of linear
-    expect(result?.projectedYearlyConsumption).toBeLessThan(
-      linearResult!.projectedYearlyConsumption,
-    );
+    expect(gas?.projectedYearlyConsumption).toBeCloseTo(1000, 6);
+    expect(linear?.projectedYearlyConsumption).toBeCloseTo((440 / 91) * 366, 6);
   });
 
   it('applies umrechnungsfaktor correctly', () => {
-    const meter10 = createMeter('gas');
-    const meter1 = createMeter('gas');
     const contract = createContract();
     const readings = createReadings([
       { date: '2024-01-01', value: 100 },
-      { date: '2024-01-11', value: 110 },
+      { date: '2024-04-01', value: 144 },
     ]);
-
-    const rates10 = [createRate(9.33, { umrechnungsfaktor: 10 })];
-    const rates1 = [createRate(9.33, { umrechnungsfaktor: 1 })];
-
-    const result10 = calculateProjection(meter10, contract, readings, rates10);
-    const result1 = calculateProjection(meter1, contract, readings, rates1);
-
-    expect(result10?.projectedYearlyConsumption).toBeCloseTo(
-      result1!.projectedYearlyConsumption * 10,
-      0,
-    );
+    const result = calculateProjection(createMeter('gas'), contract, readings, [
+      createRate(9.33, { umrechnungsfaktor: 10 }),
+    ]);
+    expect(result?.projectedYearlyConsumption).toBeCloseTo(1000, 6);
   });
 
   it('generates chart data correctly', () => {
@@ -183,7 +164,7 @@ describe('calculateProjection', () => {
     );
 
     expect(scoped?.projectedYearlyConsumption).toBeCloseTo(
-      isolated!.projectedYearlyConsumption,
+      isolated!.projectedYearlyConsumption!,
       5,
     );
   });

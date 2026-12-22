@@ -83,10 +83,10 @@ describe('period calculations against independent arithmetic', () => {
     expect(calculateProjection(gas, period, readings, [{ ...first, umrechnungsfaktor: 0 }])).toBeNull();
   });
   it('retains seasonal and individual monthly weights', () => {
-    const jan = samples([['2025-01-01', 0], ['2025-02-01', 170]]);
+    const winter = samples([['2025-01-01', 0], ['2025-04-01', 440]]);
     const gas = { ...meter, type: 'gas' as const };
-    expect(calculateProjection(gas, contract, jan, [rate])!.projectedYearlyConsumption).toBeCloseTo(1000, 8);
-    expect(calculateProjection({ ...gas, monthly_distribution: Array(12).fill(1 / 12) }, contract, jan, [rate])!.projectedYearlyConsumption).toBeCloseTo(2040, 8);
+    expect(calculateProjection(gas, contract, winter, [rate])!.projectedYearlyConsumption).toBeCloseTo(1000, 8);
+    expect(calculateProjection({ ...gas, monthly_distribution: Array(12).fill(1 / 12) }, contract, winter, [rate])!.projectedYearlyConsumption).toBeCloseTo(1760, 8);
   });
   it('shows gas consumption from the first available reading with dated factors and no invented initial usage', () => {
     const period = { ...contract, period_start: '2026-11-01', period_end: '2027-11-01' };

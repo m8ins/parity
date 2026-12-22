@@ -88,4 +88,21 @@ describe('Verstehen', () => {
     expect(screen.queryByRole('combobox', { name: 'Abrechnungszeitraum' })).toBeNull();
     expect(screen.getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });
+  it('says that a gas estimate is too early instead of showing an amount in summer', () => {
+    const { meter, data } = understandingFixture('gas');
+    const contract = { ...data.contracts[0], period_start: '2026-04-01', period_end: '2027-04-01' };
+    const readings = data.readings.filter(r => r.date >= '2026-04-01');
+    render(<PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={data.ratesByContract[contract.id]} asOf="2026-11-01" />);
+    expect(screen.getByText(/Noch zu früh für eine Prognose/)).toBeVisible();
+    expect(screen.queryByText(/Voraussichtlich/)).toBeNull();
+    expect(screen.getByText('Verbrauchsdiagramm')).toBeVisible();
+  });
+  it('names the assumed current year of a long-running open period', () => {
+    const { meter, data } = understandingFixture('electricity');
+    const contract = { ...data.contracts[0], period_start: '2025-10-18', period_end: undefined };
+    const rates = data.ratesByContract[contract.id].map(rate => ({ ...rate, effective_from: '2025-10-18' })).slice(0, 1);
+    render(<PeriodUnderstanding meter={meter} contract={contract} readings={data.readings} rates={rates} compact asOf="2026-12-22" />);
+    expect(screen.getByText('18. Okt. 2026 – 17. Okt. 2027 · angenommen')).toBeVisible();
+    expect(screen.getByText(/^Voraussichtlich/)).toBeVisible();
+  });
 });
