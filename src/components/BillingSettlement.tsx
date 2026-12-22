@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Contract, Meter } from '@/lib/types';
-import { settlementPayload } from '@/lib/billing-actions';
+import type { Contract, Meter, MeterData } from '@/lib/types';
+import { saveYear } from '@/lib/billing-year';
+import { rejectedConditionCodes } from '@/lib/condition-request';
 import { inclusiveEnd } from '@/lib/billing-period';
 import { formatDate } from '@/lib/date-utils';
 import { localToday, setupNumber } from '@/lib/meter-setup';
@@ -15,11 +16,11 @@ import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupText } from './
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { useUnloadGuard } from './use-unload-guard';
 
-type Draft = { period: Contract; args: ReturnType<typeof settlementPayload>; kind: string; amount: string; date: string };
+type Draft = { period: Contract; sum: number; kind: string; amount: string; date: string };
 const dateLabel = (value: string) => formatDate(value, 'de-DE');
 
-export function BillingSettlement({ meter, period, onSaved, onEnd }: {
-  meter: Meter; period: Contract; onSaved: (period: Contract) => void; onEnd: () => void;
+export function BillingSettlement({ meter, period, onSaved, onEnd, onReload }: {
+  meter: Meter; period: Contract; onSaved: (period: Contract) => void; onEnd: () => void; onReload: () => Promise<MeterData | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState('');
@@ -39,7 +40,7 @@ export function BillingSettlement({ meter, period, onSaved, onEnd }: {
   const opener = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const prefix = useId();
-  const key = `parity:settlement:${meter.user_id}:${period.id}`;
+  const key = `parity:bill:${meter.user_id}:${period.id}`;
   const dirty = JSON.stringify([kind, amount, date]) !== baseline.current;
   useEffect(() => {
     if (!open) return;
@@ -58,7 +59,7 @@ export function BillingSettlement({ meter, period, onSaved, onEnd }: {
       const raw = sessionStorage.getItem(key);
       if (raw) {
         const draft = JSON.parse(raw) as Draft;
-        if (draft.period.id !== period.id || !draft.args || !draft.kind || typeof draft.amount !== 'string' || !draft.date) throw new Error('Ungültiger Beleg');
+        if (draft.period.id !== period.id || typeof draft.sum !== 'number' || !draft.kind || typeof draft.amount !== 'string' || !draft.date) throw new Error('Ungültiger Beleg');
         request.current = draft; setSnapshot(draft.period); setKind(draft.kind === 'balanced' ? 'refund' : draft.kind); setAmount(draft.kind === 'balanced' ? '0' : draft.amount); setDate(draft.date); setUncertain(true);
         setError('Eine Speicherung ist noch nicht bestätigt. Prüfe sie mit denselben Angaben.');
       }
@@ -75,35 +76,29 @@ export function BillingSettlement({ meter, period, onSaved, onEnd }: {
     const number = setupNumber(amount);
     if (!kind || !Number.isFinite(number)) { setError('Wähle das Ergebnis und gib einen Betrag ab 0 ein. Eine ausdrücklich eingegebene 0 bedeutet ausgeglichen.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < snapshot.period_start || date > localToday()) { setError('Gib ein gültiges Abrechnungsdatum zwischen Zeitraumstart und heute ein.'); return; }
-    const draft = request.current ?? { period: snapshot, args: settlementPayload(snapshot, kind === 'due' ? -number : number, date), kind, amount, date };
+    const draft = request.current ?? { period: snapshot, sum: kind === 'due' ? -number : number, kind, amount, date };
     try { sessionStorage.setItem(key, JSON.stringify(draft)); }
     catch { setError('Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.'); return; }
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
     try {
-      const result = await createClient().rpc('save_billing_settlement', draft.args);
-      if (result.error) {
-        if (['40001', '22023', '42501', '28000', '22008', '22P02'].includes(result.error.code)) {
-          setUncertain(false); setConflict(true); request.current = null;
-          try { sessionStorage.removeItem(key); } catch { /* absolute target remains safe */ }
-          setError('Die Abrechnung wurde nicht gespeichert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.'); return;
-        }
-        throw result.error;
-      }
-      if (!result.data?.id) throw new Error('Keine Speicherbestätigung');
-      onSaved(result.data as Contract); setSuccess(true); setUncertain(false);
+      onSaved(await saveYear(createClient(), draft.period, { settlement_amount: draft.sum, settlement_date: draft.date })); setSuccess(true); setUncertain(false);
       try { sessionStorage.removeItem(key); } catch { /* exact retry remains safe */ }
-    } catch { setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ sendet dieselben Zielwerte erneut.'); }
+    } catch (cause) {
+      if (rejectedConditionCodes.includes((cause as { code?: string }).code ?? '')) {
+        setUncertain(false); setConflict(true); request.current = null;
+        try { sessionStorage.removeItem(key); } catch { /* absolute target remains safe */ }
+        setError('Die Abrechnung wurde nicht gespeichert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.'); return;
+      }
+      setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ sendet dieselben Zielwerte erneut.'); }
     finally { inFlight.current = false; setBusy(false); }
   }
   async function reload() {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true);
-    try {
-      const result = await createClient().from('contracts').select('*').eq('id', period.id).single();
-      if (result.error || !result.data) throw result.error;
-      setSnapshot(result.data); onSaved(result.data); setConflict(false); setError('Aktueller Stand geladen. Prüfe deine erhaltenen Eingaben vor dem Speichern.');
-    } catch { setError('Der aktuelle Stand konnte nicht geladen werden. Deine Eingaben bleiben erhalten.'); }
-    finally { inFlight.current = false; setBusy(false); }
+    const fresh = (await onReload())?.contracts.find(item => item.id === period.id);
+    if (fresh) { setSnapshot(fresh); setConflict(false); setError('Aktueller Stand geladen. Prüfe deine erhaltenen Eingaben vor dem Speichern.'); }
+    else setError('Der aktuelle Stand konnte nicht geladen werden. Deine Eingaben bleiben erhalten.');
+    inFlight.current = false; setBusy(false);
   }
   return <>
     <Button ref={opener} variant="outline" size="sm" onClick={begin}>{period.settlement_amount == null ? 'Abrechnung erfassen' : 'Abrechnung korrigieren'}</Button>

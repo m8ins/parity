@@ -1,4 +1,4 @@
-import type { Conditions } from './types';
+import type { Conditions, ValueEntry } from './types';
 
 /** Provider and prices. Runs across billing years. */
 export interface SupplyContract {
@@ -22,6 +22,7 @@ export interface BillingYear {
   ends_before: string | null; // exclusive; null = not confirmed
   settlement_amount: number | null;
   settlement_date: string | null;
+  expected_usage: number | null; // kWh/year according to the last bill
 }
 export interface YearPayment { year_id: string; valid_from: string; abschlag: number }
 export interface YearGasFactor { year_id: string; valid_from: string; umrechnungsfaktor: number }
@@ -31,9 +32,10 @@ function latest<T extends { valid_from: string }>(rows: T[], date: string): T | 
 }
 
 /** Joins a year's payments and gas factors with the prices of the contract running
- * on each day, one entry per date on which anything may change. */
+ * on each day, one entry per date on which anything may change. What is stored for
+ * days after a year's end only matters for the newest one: the next year takes it over. */
 export function yearConditions(year: BillingYear, contracts: SupplyContract[], prices: ContractPrice[],
-  payments: YearPayment[], factors: YearGasFactor[], gas: boolean): Conditions[] {
+  payments: YearPayment[], factors: YearGasFactor[], gas: boolean, newest = false): Conditions[] {
   const meterContracts = contracts.filter(contract => contract.meter_id === year.meter_id);
   const contractPrices = prices.filter(row => meterContracts.some(contract => contract.id === row.contract_id));
   const yearPayments = payments.filter(row => row.year_id === year.id);
@@ -41,7 +43,7 @@ export function yearConditions(year: BillingYear, contracts: SupplyContract[], p
   const changes = [
     ...meterContracts.flatMap(contract => [contract.starts_on, contract.ends_before]),
     ...[...contractPrices, ...yearPayments, ...yearFactors].map(row => row.valid_from),
-  ].filter(date => date !== null && date > year.starts_on && (!year.ends_before || date < year.ends_before)) as string[];
+  ].filter(date => date !== null && date > year.starts_on && (newest || !year.ends_before || date < year.ends_before)) as string[];
   return [...new Set([year.starts_on, ...changes])].sort().map(date => {
     const running = meterContracts.find(contract => contract.starts_on <= date && (!contract.ends_before || date < contract.ends_before));
     const price = latest(contractPrices.filter(row => row.contract_id === running?.id), date);
@@ -52,4 +54,21 @@ export function yearConditions(year: BillingYear, contracts: SupplyContract[], p
       umrechnungsfaktor: gas ? latest(yearFactors, date)?.umrechnungsfaktor ?? null : 1,
     };
   });
+}
+
+/** The stored entries behind `yearConditions`, oldest first. Prices may have been
+ * entered in an earlier year; the one still valid on the first day is included. */
+export function yearEntries(year: BillingYear, contracts: SupplyContract[], prices: ContractPrice[],
+  payments: YearPayment[], factors: YearGasFactor[], newest = false): ValueEntry[] {
+  const inYear = (date: string) => newest || !year.ends_before || date < year.ends_before;
+  const priceRows = contracts.filter(contract => contract.meter_id === year.meter_id && (!contract.ends_before || contract.ends_before > year.starts_on)).flatMap(contract => {
+    const rows = prices.filter(row => row.contract_id === contract.id && (!contract.ends_before || row.valid_from < contract.ends_before) && inYear(row.valid_from));
+    const first = latest(rows, year.starts_on);
+    return rows.filter(row => row === first || row.valid_from > year.starts_on);
+  });
+  return [
+    ...priceRows.map(({ valid_from, grundpreis, arbeitspreis }): ValueEntry => ({ kind: 'price', valid_from, values: { grundpreis, arbeitspreis } })),
+    ...payments.filter(row => row.year_id === year.id && inYear(row.valid_from)).map(({ valid_from, abschlag }): ValueEntry => ({ kind: 'payment', valid_from, values: { abschlag } })),
+    ...factors.filter(row => row.year_id === year.id && inYear(row.valid_from)).map(({ valid_from, umrechnungsfaktor }): ValueEntry => ({ kind: 'factor', valid_from, values: { umrechnungsfaktor } })),
+  ].sort((a, b) => a.valid_from.localeCompare(b.valid_from));
 }

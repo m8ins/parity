@@ -4,25 +4,26 @@ import userEvent from '@testing-library/user-event';
 import { BillingSettlement } from '../BillingSettlement';
 import { BillingContinuation } from '../BillingContinuation';
 import { understandingFixture } from '@/lib/understanding-fixture';
-const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, from }) }));
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
 const fixture = understandingFixture();
 const period = fixture.data.contracts[0];
-const rates = fixture.data.ratesByContract[period.id];
+const rates = fixture.data.ratesByContract[period.id], entries = fixture.data.entriesByContract[period.id];
+const stored = { starts_on: '2026-01-01', ends_before: '2027-01-01', provider: 'Stadtwerke Beispiel', settlement_amount: null, settlement_date: null, expected_usage: null };
 const onSaved = vi.fn(), onEnd = vi.fn(), onSelect = vi.fn(), onReload = vi.fn();
 const settled = { ...period, settlement_amount: -123.456, settlement_date: '2026-11-01' };
-function settlement(p = period) { return render(<BillingSettlement meter={fixture.meter} period={p} onSaved={onSaved} onEnd={onEnd} />); }
-function continuation(p = period, all = [p], data = rates) { return render(<BillingContinuation meter={fixture.meter} period={p} contracts={all} rates={data} onSaved={onSaved} onSelect={onSelect} onReload={onReload} />); }
+function settlement(p = period) { return render(<BillingSettlement meter={fixture.meter} period={p} onSaved={onSaved} onEnd={onEnd} onReload={onReload} />); }
+function continuation(p = period, all = [p], data = rates) { return render(<BillingContinuation meter={fixture.meter} period={p} contracts={all} rates={data} entries={entries} onSelect={onSelect} onReload={onReload} />); }
 async function beginSettlement() { await userEvent.click(screen.getByRole('button', { name: /Abrechnung (erfassen|korrigieren)/ })); }
 async function choose(name: string) { await userEvent.click(screen.getByRole('radio', { name: name === 'Ausgeglichen' ? 'Erstattung' : name })); }
 async function beginContinuation(start?: string) {
   await userEvent.click(screen.getByRole('button', { name: 'Neuen Zeitraum anlegen' }));
   if (start) fireEvent.change(screen.getByLabelText('Beginn'), { target: { value: start } });
-  await userEvent.click(screen.getByRole('button', { name: 'Konditionen prüfen' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Weiter zu den Preisen' }));
 }
 async function review() { await userEvent.click(screen.getByRole('button', { name: 'Weiter zur Prüfung' })); }
 async function confirm() { await userEvent.click(screen.getByRole('checkbox')); await userEvent.click(screen.getByRole('button', { name: 'Zeitraum beginnen' })); }
-beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); sessionStorage.clear(); rpc.mockResolvedValue({ data: { ...period, settlement_amount: 0, settlement_date: '2026-11-01' }, error: null }); });
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); sessionStorage.clear(); rpc.mockResolvedValue({ data: { ...stored, settlement_amount: 0, settlement_date: '2026-11-01' }, error: null }); onReload.mockResolvedValue(fixture.data); });
 describe('actual billing result', () => {
   it('offers a two-way segmented control and a trailing currency addon', async () => {
     settlement(); await beginSettlement();
@@ -37,7 +38,7 @@ describe('actual billing result', () => {
     if (kind === 'Ausgeglichen') expect(screen.getByRole('status')).toHaveTextContent('ausgeglichen');
     fireEvent.change(screen.getByLabelText('Abrechnungsdatum'), { target: { value: '2026-11-01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Abrechnung speichern' }));
-    expect(rpc).toHaveBeenCalledWith('save_billing_settlement', expect.objectContaining({ p_amount: amount, p_date: '2026-11-01', p_expected_amount: null }));
+    expect(rpc).toHaveBeenCalledWith('save_billing_year', { p_year_id: period.id, p_expected: stored, p_target: { settlement_amount: amount, settlement_date: '2026-11-01' } });
     expect(onSaved).toHaveBeenCalledOnce();
     expect(await screen.findByRole('heading', { name: 'Abrechnung gespeichert' })).toBeInTheDocument();
   });
@@ -77,10 +78,10 @@ describe('independent period continuation', () => {
     continuation(); await beginContinuation('2026-02-01');
     expect(screen.getByLabelText('Arbeitspreis (ct/kWh)')).toHaveValue('30');
     await review(); expect(screen.getByText(/Bisheriges Ende:/)).toHaveTextContent('31. Jan. 2026');
-    expect(screen.getByText('Ab 1. Apr. 2026')).toBeInTheDocument();
+    expect(screen.getByText('Preise ab 1. Apr. 2026')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Zeitraum beginnen' })).toBeDisabled();
-    rpc.mockResolvedValue({ data: { confirmed: true, previous: { ...period, period_end: '2026-02-01' }, contract: { ...period, id: 'new' }, rates: [] } });
-    await confirm(); expect(rpc.mock.calls[0][1].p_payload).toMatchObject({ period_start: '2026-02-01', period_end: null, arbeitspreis: 30, confirm_future: true });
+    rpc.mockResolvedValue({ data: 'new', error: null });
+    await confirm(); expect(rpc.mock.calls[0][1].p_payload).toMatchObject({ year_id: period.id, starts_on: '2026-02-01', ends_before: null, arbeitspreis: 30 });
     await userEvent.click(await screen.findByRole('button', { name: 'Neuen Zeitraum ansehen' })); expect(onSelect).toHaveBeenCalledWith('new');
   });
   it('keeps the optional end empty and requires confirming a gap', async () => {
@@ -100,7 +101,7 @@ describe('independent period continuation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Zurück' }));
     fireEvent.change(screen.getByLabelText('Beginn'), { target: { value: '2026-05-01' } });
     expect(screen.getByRole('heading', { name: 'Beginn ändern?' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Beginn beibehalten' })); await userEvent.click(screen.getByRole('button', { name: 'Konditionen prüfen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Beginn beibehalten' })); await userEvent.click(screen.getByRole('button', { name: 'Weiter zu den Preisen' }));
     expect(screen.getByLabelText('Arbeitspreis (ct/kWh)')).toHaveValue('31,23456');
   });
   it('blocks double submission and closing, then recovers the same request after remount', async () => {
@@ -110,19 +111,19 @@ describe('independent period continuation', () => {
     await userEvent.keyboard('{Escape}'); expect(screen.getByRole('heading', { name: 'Neuen Zeitraum prüfen' })).toBeInTheDocument();
     finish({ error: { message: 'lost' } }); await screen.findByRole('button', { name: 'Speicherung prüfen' });
     const sent = rpc.mock.calls[0]; first.unmount(); continuation(); await userEvent.click(screen.getByRole('button', { name: 'Neuen Zeitraum anlegen' }));
-    rpc.mockResolvedValueOnce({ data: { confirmed: true, previous: period, contract: { ...period, id: 'new' }, rates: [] } });
+    rpc.mockResolvedValueOnce({ data: 'new', error: null });
     await userEvent.click(screen.getByRole('button', { name: 'Speicherung prüfen' })); expect(rpc.mock.calls[1]).toEqual(sent);
   });
   it('blocks a new end that would exclude known future conditions', async () => {
     continuation(); await userEvent.click(screen.getByRole('button', { name: 'Neuen Zeitraum anlegen' }));
     fireEvent.change(screen.getByLabelText('Beginn'), { target: { value: '2026-02-01' } });
     fireEvent.change(screen.getByLabelText('Bis einschließlich (optional)'), { target: { value: '2026-03-31' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Konditionen prüfen' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Spätere Konditionen'); expect(rpc).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Weiter zu den Preisen' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Spätere Preise'); expect(rpc).not.toHaveBeenCalled();
   });
   it('keeps inputs after a competing update and requires loading the current state', async () => {
     continuation(); await beginContinuation(); await review(); rpc.mockResolvedValueOnce({ error: { code: '40001' } }); await confirm();
-    expect(await screen.findByRole('button', { name: 'Aktuellen Stand laden' })).toBeInTheDocument(); expect(onSaved).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Aktuellen Stand laden' })).toBeInTheDocument(); expect(onReload).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox')).toBeDisabled(); expect(screen.queryByRole('button', { name: 'Zeitraum beginnen' })).not.toBeInTheDocument();
   });
 });

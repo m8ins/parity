@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { exclusiveEnd, validPeriodEnd } from '@/lib/billing-period';
-import { conditionFields, type ConditionKey, type ConditionValues } from '@/lib/conditions';
+import { conditionFields, conditionNumbers, type ConditionKey, type ConditionValues } from '@/lib/conditions';
 import { formatPeriodLabel } from '@/lib/contracts';
 import { meterAddress } from '@/lib/meter-view';
 import { localToday, setupNumber } from '@/lib/meter-setup';
@@ -177,8 +177,8 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
 
 function NextYear({ userId, meter, data, period, today, back, isPreview, arrived }: StepProps & { /** Straight from the first step. */ arrived: boolean }) {
   const router = useRouter();
-  const gas = meter.type === 'gas', rates = data.ratesByContract[period.id] ?? [];
-  const [stored] = useState(() => nextValues(period, rates));
+  const gas = meter.type === 'gas', entries = data.entriesByContract[period.id] ?? [];
+  const [stored] = useState(() => nextValues(period, data.ratesByContract[period.id] ?? []));
   const [values, setValues] = useState<ConditionValues>(stored);
   const [errors, setErrors] = useState<ReturnType<typeof nextErrors>>({});
   const [failure, setFailure] = useState<SaveFailure | null>(null);
@@ -187,8 +187,9 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
   const dirty = conditionFields.some(({ key }) => values[key] !== stored[key]);
-  const { start, end, later } = nextYear(period, rates);
-  const { outcome, even } = nextOutcome(meter, period, data.readings, rates, values, today);
+  const { start, end, later } = nextYear(period, entries);
+  const { outcome, even } = nextOutcome(meter, period, data.readings, entries, values, today);
+  const laterDays = [...new Set(later.map(entry => longDay(entry.valid_from)))];
   const month = new Intl.DateTimeFormat('de-DE', { month: 'long', timeZone: 'UTC' }).format(new Date(start));
   const fields: { key: ConditionKey; label: string }[] = [{ key: 'arbeitspreis', label: 'Arbeitspreis' }, { key: 'grundpreis', label: 'Grundpreis' }, ...(gas ? [{ key: 'umrechnungsfaktor' as const, label: 'Umrechnung' }] : [])];
 
@@ -201,12 +202,12 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
     event.preventDefault();
     if (inFlight.current) return;
     if (!pending) {
-      const problems = nextErrors(period, data.contracts, rates, values, gas);
+      const problems = nextErrors(period, data.contracts, entries, values, gas);
       setErrors(problems);
       const first = (['abschlag', ...fields.map(item => item.key)] as ConditionKey[]).find(key => problems[key]);
       if (first) focusField(`settle-${first}`);
       if (Object.keys(problems).length) return;
-      request.current = nextRequest(period, data.contracts, rates, values, gas);
+      request.current = nextRequest(period, entries, values, gas);
     }
     inFlight.current = true; setBusy(true); setFailure(null);
     const status = await saveNext(createClient(), userId, request.current!, pending);
@@ -228,11 +229,11 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
       <div className="setup-fields">
         <div>
           {field('abschlag', `Abschlag ab ${month}`)}
-          {even !== null && !locked && setupNumber(values.abschlag) !== even && <button type="button" className="text-action" onClick={() => change('abschlag', formatReading(even))}>{formatReading(even)} € gleicht aus</button>}
+          {even !== null && !locked && conditionNumbers(values, gas).abschlag !== even && <button type="button" className="text-action" onClick={() => change('abschlag', formatReading(even))}>{formatReading(even)} € gleicht aus</button>}
           <p className="setup-hint">Den Abschlag änderst du bei deinem Anbieter.</p>
         </div>
         {fields.map(({ key, label }) => field(key, label))}
-        {later.length > 0 && <p className="setup-hint">{later.length === 1 ? 'Deine Änderung' : 'Deine Änderungen'} ab {later.map(rate => longDay(rate.effective_from)).join(' und ')} {later.length === 1 ? 'gilt' : 'gelten'} weiter.</p>}
+        {laterDays.length > 0 && <p className="setup-hint">{later.length === 1 ? 'Deine Änderung' : 'Deine Änderungen'} ab {laterDays.join(' und ')} {later.length === 1 ? 'gilt' : 'gelten'} weiter.</p>}
         {other && <p className="form-error" role="alert">{other}</p>}
       </div>
       <Submit failure={failure} busy={busy} isPreview={isPreview}>Jahr starten</Submit>

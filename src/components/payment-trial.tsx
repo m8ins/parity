@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { abschlagDraft, conditionStorageKey, sendConditionDraft, type ConditionDraft } from '@/lib/condition-request';
+import { changeDraft, changeStorageKey, sendChange, type ChangeDraft } from '@/lib/condition-request';
+import { changePayload } from '@/lib/conditions';
 import { euro, longDay, price } from '@/lib/outcome';
 import type { PaymentPlan } from '@/lib/payment-plan';
 import { createClient } from '@/lib/supabase/client';
-import type { Contract, Meter, Rate } from '@/lib/types';
+import type { Contract, Meter, ValueEntry } from '@/lib/types';
 import { Button } from './ui/button';
 import { useUnloadGuard } from './use-unload-guard';
 
@@ -19,15 +20,15 @@ const problems = {
 
 /** Tries out another Abschlag. The real change happens at the provider; recording
  * it here is a separate, confirmed step. */
-export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, onRates }: {
-  meter: Meter; contract: Contract; rates: Rate[]; plan: PaymentPlan;
-  amount: number; onAmount: (amount: number | null) => void; onRates: (rates: Rate[]) => void;
+export function PaymentTrial({ meter, contract, entries, plan, amount, onAmount, onReload }: {
+  meter: Meter; contract: Contract; entries: ValueEntry[]; plan: PaymentPlan;
+  amount: number; onAmount: (amount: number | null) => void; onReload: () => Promise<unknown>;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<keyof typeof problems | null>(null);
   const [saved, setSaved] = useState('');
-  const draft = useRef<ConditionDraft | null>(null);
+  const draft = useRef<ChangeDraft | null>(null);
   const inFlight = useRef(false);
   const confirm = useRef<HTMLButtonElement>(null);
   const recorded = plan.recorded;
@@ -43,15 +44,16 @@ export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, o
   async function record() {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setProblem(null);
-    draft.current ??= abschlagDraft(contract, rates, amount, plan.changeFrom, meter.type === 'gas');
-    const result = await sendConditionDraft(createClient(), conditionStorageKey(meter.user_id, contract.id), draft.current);
+    draft.current ??= changeDraft(changePayload(contract, entries, 'payment', plan.changeFrom, { abschlag: amount }));
+    const result = await sendChange(createClient(), changeStorageKey(meter.user_id, contract.id), draft.current);
+    if (result.status === 'saved') await onReload();
     inFlight.current = false; setBusy(false);
     // An unconfirmed request keeps its id until its outcome is known.
     const open = result.status === 'uncertain' || (uncertain && result.status !== 'saved' && result.status !== 'rejected');
     if (!open) draft.current = null;
     if (result.status !== 'saved') { setProblem(open ? 'uncertain' : result.status); return; }
     setAsking(false); setSaved(`${price(amount)} ab ${longDay(plan.changeFrom)} eingetragen.`);
-    onAmount(null); onRates(result.rates);
+    onAmount(null);
   }
 
   return <section className="payment-trial" aria-label="Abschlag">

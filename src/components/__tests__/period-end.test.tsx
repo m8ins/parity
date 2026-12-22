@@ -9,6 +9,7 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
 const fixture = understandingFixture('gas');
 const period = { ...fixture.data.contracts[0], period_start: '2025-11-01', period_end: undefined };
+const stored = { starts_on: '2025-11-01', ends_before: null, provider: 'Stadtwerke Beispiel', settlement_amount: null, settlement_date: null, expected_usage: null };
 const onSaved = vi.fn(), onClose = vi.fn();
 beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
 describe('billing period end', () => {
@@ -21,25 +22,20 @@ describe('billing period end', () => {
     await userEvent.click(screen.getByRole('button', { name: fixture.meter.name }));
     await userEvent.click(screen.getByRole('button', { name: 'Preise und Abschlag' }));
     expect(screen.getByRole('heading', { name: 'Aktuell gültig' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Konditionen ändern' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ändern' }));
     expect(screen.getByLabelText('Gültig ab')).toHaveValue('2026-11-16');
     expect(screen.getByLabelText('Gültig ab')).not.toHaveAttribute('max');
-    const input = screen.getByLabelText('Abschlag', { selector: 'input' }); await userEvent.clear(input); await userEvent.type(input, '115');
-    await userEvent.click(screen.getByRole('button', { name: 'Änderung prüfen' }));
-    expect(screen.getByRole('heading', { name: /Neue Konditionen ab/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Neue Konditionen speichern' })).toBeInTheDocument();
-    expect(screen.queryByText(/vergangenen oder abgerechneten/)).not.toBeInTheDocument();
   });
   it('stores the next boundary for the inclusive day and uses only a confirmed result', async () => {
-    rpc.mockResolvedValue({ data: { ...period, period_end: '2026-11-01' }, error: null });
+    rpc.mockResolvedValue({ data: { ...stored, ends_before: '2026-11-01' }, error: null });
     render(<PeriodEndDialog period={period} open onSaved={onSaved} onClose={onClose} />);
     await userEvent.type(screen.getByLabelText('Bis einschließlich (optional)'), '2026-10-31');
     await userEvent.click(screen.getByRole('button', { name: 'Zeitraumende speichern' }));
-    expect(rpc).toHaveBeenCalledWith('set_billing_period_end', { p_period_id: period.id, p_expected_start: '2025-11-01', p_expected_end: null, p_end: '2026-11-01' });
+    expect(rpc).toHaveBeenCalledWith('save_billing_year', { p_year_id: period.id, p_expected: stored, p_target: { ends_before: '2026-11-01' } });
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ period_end: '2026-11-01' }));
   });
   it('preserves failed input and retries the same absolute change without reporting success', async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: { message: 'lost' } }).mockResolvedValueOnce({ data: { ...period, period_end: '2027-01-01' } });
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'lost' } }).mockResolvedValueOnce({ data: { ...stored, ends_before: '2027-01-01' } });
     render(<PeriodEndDialog period={period} open onSaved={onSaved} onClose={onClose} />);
     await userEvent.type(screen.getByLabelText('Bis einschließlich (optional)'), '2026-12-31');
     await userEvent.click(screen.getByRole('button', { name: 'Zeitraumende speichern' }));
@@ -56,6 +52,6 @@ describe('billing period end', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Weiter bearbeiten' }));
     await userEvent.dblClick(screen.getByRole('button', { name: 'Zeitraumende speichern' }));
     expect(rpc).toHaveBeenCalledOnce(); await userEvent.keyboard('{Escape}'); expect(onClose).not.toHaveBeenCalled();
-    finish({ data: { ...period, period_end: '2027-01-01' } }); await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    finish({ data: { ...stored, ends_before: '2027-01-01' } }); await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   });
 });

@@ -7,10 +7,12 @@ import { inclusiveEnd } from '@/lib/billing-period';
 import { PeriodEndDialog } from './PeriodEndDialog';
 import { BillingSettlement } from './BillingSettlement';
 import { BillingContinuation } from './BillingContinuation';
-import { formatPeriodLabel } from '@/lib/contracts';
+import { saveYear } from '@/lib/billing-year';
+import { formatPeriodLabel, loadMeterData } from '@/lib/contracts';
+import { optionalNumber } from '@/lib/conditions';
 import { formatDate } from '@/lib/date-utils';
 import { Meter, Reading, MeterData } from '@/lib/types';
-import { localToday, newestFirst } from '@/lib/readings';
+import { formatReading, localToday, newestFirst } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
 import { meterAddress, meterQuery, meterView, type LeaveGuard, type MeterView } from '@/lib/meter-view';
@@ -64,6 +66,8 @@ export function ContractDetail({
   const endButton = useRef<HTMLButtonElement>(null);
   const [ratesByContract, setRatesByContract] = useState(initialData.ratesByContract);
   useEffect(() => setRatesByContract(initialData.ratesByContract), [initialData.ratesByContract]);
+  const [entriesByContract, setEntriesByContract] = useState(initialData.entriesByContract);
+  useEffect(() => setEntriesByContract(initialData.entriesByContract), [initialData.entriesByContract]);
   // The address decides, also when the browser returns here from another page.
   const searchParams = useSearchParams();
   const [view, setView] = useState<MeterView>(() => meterView(searchParams.get('view')));
@@ -114,6 +118,7 @@ export function ContractDetail({
   useEffect(() => setSelectedContractId(initialContractId ?? initialData.contracts[0]?.id ?? ''), [initialContractId, initialData.contracts]);
   const contract = contracts.find((c) => c.id === selectedContractId) ?? null;
   const rates = contract ? (ratesByContract[contract.id] ?? []) : [];
+  const entries = contract ? (entriesByContract[contract.id] ?? []) : [];
 
   const [actionError, setActionError] = useState('');
   const actionInFlight = useRef(false);
@@ -121,6 +126,7 @@ export function ContractDetail({
   const [isEditing, setIsEditing] = useState(false);
   const [editPeriodStart, setEditPeriodStart] = useState('');
   const [editProvider, setEditProvider] = useState('');
+  const [editUsage, setEditUsage] = useState('');
   const [isRenaming, setIsRenaming] = useState(false);
 
   const runAction = async (action: () => Promise<void>) => {
@@ -155,16 +161,21 @@ export function ContractDetail({
   };
   const handleSaveDetails = () => runAction(async () => {
     if (!contract) return;
-    const { data, error } = await supabase.rpc('save_billing_period_details', {
-      p_period_id: contract.id,
-      p_expected: { period_start: contract.period_start, period_end: contract.period_end ?? null, provider: contract.provider ?? null },
-      p_start: editPeriodStart || contract.period_start,
-      p_provider: editProvider.trim() || null,
-    });
-    if (error || !data) throw error ?? new Error('Missing confirmed period');
-    setContracts(previous => previous.map(period => period.id === contract.id ? data : period));
-    setIsEditing(false); router.refresh();
+    const usage = optionalNumber(editUsage);
+    if (usage !== null && !(usage > 0)) { setActionError('Bitte den Jahresverbrauch als Zahl über 0 eingeben oder leer lassen.'); return; }
+    await saveYear(supabase, contract, { starts_on: editPeriodStart || contract.period_start, provider: editProvider.trim() || null, expected_usage: usage });
+    await reload();
+    setIsEditing(false);
   });
+  // A change can reach other years too, such as the provider of a contract that runs on.
+  async function reload(): Promise<MeterData | null> {
+    try {
+      const data = await loadMeterData(supabase, meter!);
+      setContracts(data.contracts); setRatesByContract(data.ratesByContract); setEntriesByContract(data.entriesByContract); setReadings(newestFirst(data.readings));
+      return data;
+    } catch { return null; }
+    finally { router.refresh(); }
+  }
 
   if (!meter) return <RouteState />;
   if (selectedContractId && !contract) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${meter.id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;
@@ -172,6 +183,10 @@ export function ContractDetail({
   const settlement = contract?.settlement_amount;
   const hasSettlement = settlement !== null && settlement !== undefined;
 
+  // One contract can run over several years, so its provider changes for all of them.
+  const sharedContract = contracts.some(other => contract?.provider && other.id !== contract.id && other.provider?.toLowerCase() === contract.provider.toLowerCase()
+    && (other.period_end === contract.period_start || other.period_start === contract.period_end));
+  const lastFactor = rates.at(-1)?.umrechnungsfaktor;
   const today = asOf ?? localToday();
   return (
     <main className="parity-page detail-page">
@@ -212,20 +227,15 @@ export function ContractDetail({
       {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} returnFocus={() => menuButton.current?.focus()}
         onDeleted={() => { router.push('/'); router.refresh(); }} />}
 
-      {page === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} ratesByContract={ratesByContract} today={today}
+      {page === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} entries={entries} ratesByContract={ratesByContract} today={today}
         view={view} leaveGuard={leaveGuard} onView={showView} onLeave={leaveDialog}
         onReadingDeleted={id => { setReadings(previous => previous.filter(reading => reading.id !== id)); router.refresh(); }}
-        onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }} />}
+        onReload={async () => await reload() !== null} />}
       {page === 'manage' && <div>
           <div className="detail-toolbar">
-        {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates}
+        {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates} entries={entries}
           onSelect={id => { setSelectedContractId(id); setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
-          onReload={data => { setContracts(data.contracts); setRatesByContract(data.ratesByContract); }}
-          onSaved={result => {
-            setContracts(previous => [result.contract, ...previous.filter(item => item.id !== result.contract.id).map(item => item.id === result.previous.id ? result.previous : item)]);
-            setRatesByContract(previous => ({ ...previous, [result.contract.id]: result.rates }));
-            router.refresh();
-          }} />}
+          onReload={reload} />}
           </div>
           <Card>
             <CardHeader className="detail-card-header">
@@ -239,6 +249,7 @@ export function ContractDetail({
                     setActionError('');
                     setEditPeriodStart(contract?.period_start || '');
                     setEditProvider(contract?.provider || '');
+                    setEditUsage(contract?.expected_usage ? formatReading(contract.expected_usage) : '');
                     setIsEditing(true);
                   }}
                 >
@@ -278,13 +289,14 @@ export function ContractDetail({
                         aria-label="Anbieter" disabled={actionBusy} value={editProvider}
                         onChange={(e) => setEditProvider(e.target.value)}
                         placeholder="z. B. Vattenfall"
-                        className="h-8"
+                        className="h-8" aria-describedby={sharedContract ? 'provider-scope' : undefined}
                       />
                     ) : (
                       contract?.provider || (
                         <span className="text-muted-foreground">—</span>
                       )
                     )}
+                    {isEditing && sharedContract && <p id="provider-scope" className="text-sm text-muted-foreground">Gilt für den ganzen Vertrag, auch in anderen Jahren. Neuer Anbieter? Leg dafür einen neuen Zeitraum an.</p>}
                   </dd>
                 </div>
                 {contract && (
@@ -312,6 +324,11 @@ export function ContractDetail({
                     {contract && <Button ref={endButton} variant="ghost" size="sm" className="period-end-action" onClick={() => setEndDialogOpen(true)}>{contract.period_end ? 'Ende ändern' : 'Ende festlegen'}</Button>}
                   </dd>
                 </div>
+                {(isEditing || contract?.expected_usage != null) && <div>
+                  <dt><Gauge className="h-4 w-4" /> Jahresverbrauch laut Abrechnung</dt>
+                  <dd>{isEditing ? <Input aria-label="Jahresverbrauch in kWh" inputMode="decimal" disabled={actionBusy} value={editUsage} onChange={event => setEditUsage(event.target.value)} placeholder="in kWh" className="h-8" />
+                    : `${formatReading(contract!.expected_usage!)} kWh`}</dd>
+                </div>}
                 <div>
                   <dt>
                     <HandCoins className="h-4 w-4 shrink-0" /> Schlussabrechnung
@@ -335,17 +352,17 @@ export function ContractDetail({
                       </span>
                     )}
                     {contract && <BillingSettlement key={contract.id} meter={meter} period={contract}
-                      onEnd={() => setEndDialogOpen(true)}
+                      onEnd={() => setEndDialogOpen(true)} onReload={reload}
                       onSaved={updated => { setContracts(previous => previous.map(item => item.id === updated.id ? updated : item)); router.refresh(); }} />}
                   </dd>
                 </div>
-                {meter.type === 'gas' && rates.length > 0 && (
+                {meter.type === 'gas' && lastFactor != null && (
                   <div>
                     <dt>
                       <Gauge className="h-4 w-4" /> Umrechnungsfaktor
                     </dt>
                     <dd>
-                      {rates[rates.length - 1].umrechnungsfaktor.toLocaleString('de-DE', { maximumFractionDigits: 20 })} kWh/m³ (letzte Konditionen)
+                      {lastFactor.toLocaleString('de-DE', { maximumFractionDigits: 20 })} kWh/m³ (zuletzt eingetragen)
                     </dd>
                   </div>
                 )}
@@ -354,7 +371,7 @@ export function ContractDetail({
           </Card>
       </div>}
 
-      {contract && <PeriodEndDialog period={contract} open={endDialogOpen} onClose={() => setEndDialogOpen(false)} returnFocus={() => endButton.current?.focus()} onSaved={updated => setContracts(previous => previous.map(item => item.id === updated.id ? updated : item))} />}
+      {contract && <PeriodEndDialog period={contract} open={endDialogOpen} onClose={() => setEndDialogOpen(false)} returnFocus={() => endButton.current?.focus()} onSaved={updated => { setContracts(previous => previous.map(item => item.id === updated.id ? updated : item)); void reload(); }} />}
 
     </main>
   );

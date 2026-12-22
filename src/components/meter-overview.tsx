@@ -17,7 +17,7 @@ import { costSeries } from '@/lib/payment-plan';
 import { formatReading, readingUnit } from '@/lib/readings';
 import { settleAction } from '@/lib/settle-year';
 import type { LeaveGuard, MeterView } from '@/lib/meter-view';
-import type { Contract, Meter, Rate, Reading } from '@/lib/types';
+import type { Conditions, Contract, Meter, Reading, ValueEntry } from '@/lib/types';
 
 const settledYear = ({ period_start, period_end }: Contract) => {
   const from = period_start.slice(0, 4), to = period_end?.slice(0, 4);
@@ -28,13 +28,14 @@ const settledYear = ({ period_start, period_end }: Contract) => {
 /** One sentence on what the remaining days are estimated from. */
 function basisText(basis: ProjectionResult['basis'], seasonal: boolean) {
   if (basis === 'earlier-years') return 'Gerechnet mit deinem Verbrauch aus früheren Jahren, angepasst an den aktuellen.';
+  if (basis === 'stated') return 'Gerechnet mit dem Jahresverbrauch deiner letzten Abrechnung, bis genug abgelesen ist.';
   return `Gerechnet mit deinem bisherigen Verbrauch${seasonal ? ' und dem üblichen Jahresverlauf' : ''}.`;
 }
 
-export function MeterOverview({ meter, contract, contracts, readings, rates, ratesByContract, today, view, leaveGuard, onView, onLeave, onRates, onReadingDeleted }: {
-  meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Rate[]; ratesByContract: Record<string, Rate[]>; today: string;
+export function MeterOverview({ meter, contract, contracts, readings, rates, entries, ratesByContract, today, view, leaveGuard, onView, onLeave, onReload, onReadingDeleted }: {
+  meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Conditions[]; entries: ValueEntry[]; ratesByContract: Record<string, Conditions[]>; today: string;
   view: MeterView; leaveGuard: RefObject<LeaveGuard | null>; onView: (view: MeterView) => void; /** Closes the open dialog without asking its guard. */ onLeave: () => void;
-  onRates: (rates: Rate[]) => void; onReadingDeleted: (id: string) => void;
+  /** Loads what is stored now. False when that failed. */ onReload: () => Promise<boolean>; onReadingDeleted: (id: string) => void;
 }) {
   const [trial, setTrial] = useState<number | null>(null);
   const [priceEdits, setPriceEdits] = useState(0);
@@ -62,7 +63,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
       : `voraussichtlich am ${longDay(lastDay)}${assumed ? '. Das Ende ist angenommen, trag es ein, sobald du es kennst.' : ''}`;
 
   // Prices changed in the dialog make a tried payment and its messages outdated.
-  const changePrices = (next: Rate[]) => { setTrial(null); setPriceEdits(count => count + 1); onRates(next); };
+  const reloadPrices = () => { setTrial(null); setPriceEdits(count => count + 1); return onReload(); };
   const dialog = (name: MeterView) => ({
     open: view === name,
     onOpenChange: (open: boolean) => { if (open) onView(name); else if (leaveGuard.current?.() ?? true) onLeave(); },
@@ -93,8 +94,8 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
           {state === 'forecast' && projection!.basis && <p className="meter-hint">{basisText(projection!.basis, usageProfile(meter).seasonal)}</p>}
         </div>}
       </div>
-      {contract && plan && <PaymentTrial key={`${contract.id}-${priceEdits}`} meter={meter} contract={contract} rates={rates} plan={plan} amount={amount} onAmount={setTrial} onRates={onRates} />}
-      {state === 'forecast' && !plan && rate && <section className="payment-trial" aria-label="Abschlag">
+      {contract && plan && <PaymentTrial key={`${contract.id}-${priceEdits}`} meter={meter} contract={contract} entries={entries} plan={plan} amount={amount} onAmount={setTrial} onReload={onReload} />}
+      {state === 'forecast' && !plan && rate?.abschlag != null && <section className="payment-trial" aria-label="Abschlag">
         <h2 className="section-title">Abschlag</h2>
         <p className="meter-hint">aktuell {price(rate.abschlag)}{Math.round(outcome.balance!) < 0 && '. Für dieses Abrechnungsjahr ist es zu spät, ihn anzupassen.'}</p>
       </section>}
@@ -115,10 +116,10 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
       <section aria-label="Vertrag"><h2 className="section-title">Vertrag</h2>
         <dl>
           <div><dt>Anbieter</dt><dd>{contract?.provider || 'nicht eingetragen'}</dd></div>
-          {rate && <><div><dt>Arbeitspreis</dt><dd>{formatReading(rate.arbeitspreis)} ct/kWh</dd></div>
-            <div><dt>Grundpreis</dt><dd>{price(rate.grundpreis)}/Monat</dd></div></>}
+          {rate && <><div><dt>Arbeitspreis</dt><dd>{rate.arbeitspreis === null ? 'nicht eingetragen' : `${formatReading(rate.arbeitspreis)} ct/kWh`}</dd></div>
+            <div><dt>Grundpreis</dt><dd>{rate.grundpreis === null ? 'nicht eingetragen' : `${price(rate.grundpreis)}/Monat`}</dd></div></>}
         </dl>
-        <RatesDialog contract={contract} rates={rates} isGas={meter.type === 'gas'} userId={meter.user_id} today={today} leaveGuard={leaveGuard} onChange={changePrices} onLeave={onLeave} {...dialog('rates')} />
+        <RatesDialog contract={contract} rates={rates} entries={entries} isGas={meter.type === 'gas'} userId={meter.user_id} today={today} leaveGuard={leaveGuard} onReload={reloadPrices} onLeave={onLeave} {...dialog('rates')} />
       </section>
     </div>
   </>;

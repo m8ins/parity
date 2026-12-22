@@ -19,7 +19,7 @@ describe('Ergebnis finden und verwalten', () => {
     expect(screen.getByText('Abschlag 110 €')).toBeVisible();
   });
   it('behält den Detailzugang ohne Abrechnungszeitraum', () => {
-    render(<ContractCard meter={meter} meterData={{ contracts: [], readings: [], ratesByContract: {} }} />);
+    render(<ContractCard meter={meter} meterData={{ contracts: [], readings: [], ratesByContract: {}, entriesByContract: {} }} />);
     expect(screen.getByText('Kein Abrechnungsjahr')).toBeVisible();
     expect(screen.getByRole('link', { name: meter.name })).toHaveAttribute('href', `/meter/${meter.id}`);
   });

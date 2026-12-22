@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { calculateProjection, monthlyUsage } from './calculations';
-import type { Contract, Meter, Rate, Reading } from './types';
+import type { Conditions, Contract, Meter, Reading } from './types';
 
 const electricity: Meter = { id: 'm', user_id: 'u', name: 'Test', type: 'electricity', created_at: '', updated_at: '' };
 const gas: Meter = { ...electricity, type: 'gas' };
-const period = (id: string, period_start: string, period_end?: string): Contract => ({ id, meter_id: 'm', period_start, period_end, created_at: '', updated_at: '' });
-const rate = (contract_id: string, props: Partial<Rate> = {}): Rate => ({ id: contract_id, contract_id, effective_from: '2020-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 100, umrechnungsfaktor: 1, created_at: '', ...props });
+const period = (id: string, period_start: string, period_end?: string): Contract => ({ id, meter_id: 'm', period_start, period_end });
+const rate = (props: Partial<Conditions> = {}): Conditions => ({ effective_from: '2020-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 100, umrechnungsfaktor: 1, ...props });
 const read = (values: [string, number][]): Reading[] => values.map(([date, value]) => ({ id: `${date}-${value}`, meter_id: 'm', date, value, created_at: '' }));
 const today = '2027-01-10';
 const months = (readings: [string, number][], contracts = [period('new', '2026-12-15'), period('old', '2025-12-15', '2026-12-15')],
-  rates: Record<string, Rate[]> = { new: [rate('new', { arbeitspreis: 40 })], old: [rate('old')] }, meter = electricity) =>
+  rates: Record<string, Conditions[]> = { new: [rate({ arbeitspreis: 40 })], old: [rate()] }, meter = electricity) =>
   monthlyUsage(meter, contracts, rates, read(readings), today);
 
 describe('monthlyUsage', () => {
@@ -47,7 +47,7 @@ describe('monthlyUsage', () => {
   it('uses the later entry when a mistyped reading was corrected on the same day', () => {
     const readings = read([['2026-10-01', 1000], ['2026-11-01', 110], ['2026-11-01', 1100], ['2026-12-01', 1200]])
       .map((reading, i) => ({ ...reading, created_at: `2026-12-0${i + 1}T00:00:00Z` }));
-    const list = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate('p')] }, readings, today);
+    const list = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate()] }, readings, today);
     expect(list.map(month => Math.round(month.consumption!))).toEqual([100, 100]);
   });
   it('does not mistake a replaced meter for a typing error', () => {
@@ -55,7 +55,7 @@ describe('monthlyUsage', () => {
     expect(highBefore.reduce((sum, month) => sum + month.consumption!, 0)).toBeCloseTo(3310, 8);
     const [first, old, fresh, last] = read([['2026-10-01', 100], ['2026-11-01', 300], ['2026-11-01', 0], ['2026-12-01', 320]])
       .map((reading, i) => ({ ...reading, created_at: `2026-12-0${i + 1}T00:00:00Z` }));
-    const [november] = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate('p')] }, [first, old, fresh, last], today);
+    const [november] = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate()] }, [first, old, fresh, last], today);
     expect(november.consumption).toBeCloseTo(320, 8);
   });
   it('says that days are missing when the meter was replaced within a month', () => {
@@ -65,7 +65,7 @@ describe('monthlyUsage', () => {
   it('keeps both months when old and new meter are read on the same day, in any order', () => {
     const [first, old, fresh, last] = read([['2026-11-01', 9000], ['2026-12-01', 9300], ['2026-12-01', 5], ['2027-01-01', 315]])
       .map((reading, i) => ({ ...reading, created_at: `2027-01-0${i + 1}T00:00:00Z` }));
-    const list = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate('p')] }, [last, fresh, old, first], today);
+    const list = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate()] }, [last, fresh, old, first], today);
     expect(list.map(month => [month.coverage, Math.round(month.consumption!)])).toEqual([['month', 310], ['month', 300]]);
   });
   it('marks a few days beside a single reading as a share of the longer interval', () => {
@@ -75,10 +75,10 @@ describe('monthlyUsage', () => {
     const readings: [string, number][] = [['2026-11-01', 0], ['2026-12-01', 100]];
     expect(months(readings, undefined, {})[0]).toMatchObject({ consumption: expect.closeTo(100, 8), cost: null });
     expect(months(readings, undefined, {}, gas)[0]).toMatchObject({ consumption: null, cost: null });
-    expect(months(readings, undefined, { old: [rate('old', { umrechnungsfaktor: 10 })] }, gas)[0].consumption).toBeCloseTo(1000, 8);
+    expect(months(readings, undefined, { old: [rate({ umrechnungsfaktor: 10 })] }, gas)[0].consumption).toBeCloseTo(1000, 8);
   });
   it('adds up to the forecast of a measured year', () => {
-    const contract = period('old', '2025-01-01', '2026-01-01'), rates = [rate('old'), rate('old', { effective_from: '2025-04-01', arbeitspreis: 35 })];
+    const contract = period('old', '2025-01-01', '2026-01-01'), rates = [rate(), rate({ effective_from: '2025-04-01', arbeitspreis: 35 })];
     const readings = read([['2025-01-01', 0], ['2025-06-10', 700], ['2026-01-01', 1000]]);
     const list = monthlyUsage(gas, [contract], { old: rates }, readings, today);
     const projection = calculateProjection(gas, contract, readings, rates, today)!;

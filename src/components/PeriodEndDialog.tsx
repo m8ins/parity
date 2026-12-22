@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Contract } from '@/lib/types';
 import { exclusiveEnd, inclusiveEnd, validPeriodEnd } from '@/lib/billing-period';
+import { saveYear } from '@/lib/billing-year';
+import { rejectedConditionCodes } from '@/lib/condition-request';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -33,13 +35,11 @@ export function PeriodEndDialog({ period, open, onClose, onSaved, returnFocus }:
     if (!validPeriodEnd(value, period.period_start)) { setError('Das Ende muss ein gültiger Tag ab dem Beginn des Zeitraums sein.'); return; }
     inFlight.current = true; setBusy(true); setError('');
     try {
-      const result = await createClient().rpc('set_billing_period_end', {
-        p_period_id: period.id, p_expected_start: period.period_start, p_expected_end: period.period_end ?? null, p_end: exclusiveEnd(value),
-      });
-      if (result.error?.code === '22023') { setError(result.error.message); return; }
-      if (result.error || !result.data?.id) throw result.error ?? new Error('Keine Speicherbestätigung');
-      onSaved(result.data as Contract); onClose();
-    } catch {
+      onSaved(await saveYear(createClient(), period, { ends_before: exclusiveEnd(value) })); onClose();
+    } catch (cause) {
+      const { code = '', message = '' } = cause as { code?: string; message?: string };
+      if (code === '22023') { setError(message); return; }
+      if (rejectedConditionCodes.includes(code)) { setError('Das Ende wurde nicht gespeichert, weil sich der Zeitraum geändert hat. Lade die Seite neu und versuche es noch einmal.'); return; }
       setError('Das Zeitraumende ist noch nicht bestätigt. Deine Eingabe bleibt erhalten. Du kannst denselben Wert erneut speichern. Wurde der Zeitraum inzwischen geändert, öffne die Seite zusätzlich neu und prüfe den aktuellen Stand.');
     } finally { inFlight.current = false; setBusy(false); }
   }
@@ -47,7 +47,7 @@ export function PeriodEndDialog({ period, open, onClose, onSaved, returnFocus }:
     <DialogHeader><DialogTitle>{discard ? 'Eingabe verwerfen?' : 'Zeitraumende'}</DialogTitle><DialogDescription>{discard ? 'Deine Änderung wurde noch nicht bestätigt. Falls du bereits gespeichert hast, prüfe den Stand nach erneutem Öffnen.' : 'Bis zu welchem Tag rechnet dein Anbieter ab?'}</DialogDescription></DialogHeader>
     {discard ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => setDiscard(false)}>Weiter bearbeiten</Button><Button onClick={onClose}>Verwerfen</Button></div> : <form className="parity-form" onSubmit={save} noValidate>
       <div className="setup-field"><label htmlFor="billing-period-end">Bis einschließlich (optional)</label><Input id="billing-period-end" type="date" min={period.period_start} value={value} disabled={busy} onChange={event => { setValue(event.target.value); setError(''); }} aria-describedby="billing-period-end-hint" aria-invalid={Boolean(error)} /><p id="billing-period-end-hint" className="text-sm text-muted-foreground">Noch unbekannt? Lass das Feld leer. Der Abrechnungszeitraum bleibt offen.</p></div>
-      {dirty && <p className="text-sm">Das Ende begrenzt die Einschätzung. Vorhandene Ablesungen und Konditionen bleiben erhalten.</p>}
+      {dirty && <p className="text-sm">Das Ende begrenzt die Einschätzung. Vorhandene Ablesungen, Preise und Abschläge bleiben erhalten.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions setup-actions"><Button type="button" variant="ghost" disabled={busy} onClick={close}>Abbrechen</Button><Button type="submit" disabled={busy || !dirty}>{busy ? 'Wird gespeichert …' : 'Zeitraumende speichern'}</Button></div>
     </form>}

@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { ContractDetail } from '../contract-detail';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
 
-const { remove, rpc } = vi.hoisted(() => ({ remove: vi.fn(), rpc: vi.fn() }));
+const { remove, rpc, loadMeterData } = vi.hoisted(() => ({ remove: vi.fn(), rpc: vi.fn(), loadMeterData: vi.fn() }));
+vi.mock('@/lib/contracts', async original => ({ ...await original<typeof import('@/lib/contracts')>(), loadMeterData }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, from: () => ({ delete: () => ({ eq: remove }) }) }) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh, push: vi.fn() }) }));
 // Like Next: a refresh writes its own history state.
@@ -16,7 +17,7 @@ const click = (name: string) => userEvent.click(screen.getByRole('button', { nam
 const view = () => new URLSearchParams(window.location.search).get('view');
 const back = () => act(async () => { window.history.back(); await new Promise(resolve => setTimeout(resolve, 50)); });
 const dirtyPrices = async () => {
-  await click('Preise und Abschlag'); await click('Konditionen ändern');
+  await click('Preise und Abschlag'); await click('Ändern');
   const input = screen.getByLabelText('Arbeitspreis');
   await userEvent.clear(input); await userEvent.type(input, '32,1');
 };
@@ -80,19 +81,20 @@ describe('Modale der Zählerseite', () => {
     });
   it('drops a tried payment once the dialog has saved another one', async () => {
     const { contracts: [contract], ratesByContract } = data;
-    const saved = [...ratesByContract[contract.id], { ...ratesByContract[contract.id][0], id: 'new', effective_from: UNDERSTANDING_AS_OF, abschlag: 130 }];
-    rpc.mockResolvedValue({ data: { confirmed: true, rates: saved }, error: null });
+    const saved = [...ratesByContract[contract.id], { ...ratesByContract[contract.id][0], effective_from: UNDERSTANDING_AS_OF, abschlag: 130 }];
+    rpc.mockResolvedValue({ data: contract.id, error: null });
+    loadMeterData.mockResolvedValue({ ...data, ratesByContract: { ...ratesByContract, [contract.id]: saved } });
     show(); await click('Mit mehr ausprobieren');
     expect(screen.getByText(/^mit /)).toBeVisible();
-    await dirtyPrices(); await click('Änderung prüfen'); await click('Neue Konditionen speichern');
-    await click('Aktualisierte Einschätzung ansehen');
+    await dirtyPrices(); await click('Speichern');
+    await screen.findByText('Gespeichert.'); await userEvent.keyboard('{Escape}');
     expect(screen.queryByText(/^mit /)).toBeNull();
     expect(screen.getByText('aktuell 130 €')).toBeVisible();
   });
   it('returns to the prices in the same dialog after "Abbrechen"', async () => {
     show(); await dirtyPrices(); await click('Abbrechen'); await click('Verwerfen');
     expect(screen.getByRole('dialog', { name: 'Preise und Abschlag' })).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Konditionen ändern' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toHaveFocus());
   });
   it('asks in the row before a reading is deleted', async () => {
     show(); await click('Alle Ablesungen');

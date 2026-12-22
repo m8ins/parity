@@ -7,7 +7,7 @@ const valid: SetupValues = { ...initialSetupValues(), provider: ' Stadtwerke ', 
 const rpc = vi.fn();
 const client = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) }, rpc } as unknown as SupabaseClient;
 const calls = (name: string) => rpc.mock.calls.filter(call => call[0] === name).map(call => call[1]);
-const saves = (reading: unknown = { data: { id: 'r1' }, error: null }) => rpc.mockImplementation(async name => name === 'setup_meter' ? { data: 'm1', error: null } : reading);
+const saves = () => rpc.mockResolvedValue({ data: 'm1', error: null });
 
 beforeEach(() => { sessionStorage.clear(); rpc.mockReset(); });
 
@@ -26,7 +26,7 @@ describe('validateSetup', () => {
   it('catches euros instead of cents, swapped digits and unreadable numbers', () => {
     expect(validateSetup({ ...valid, arbeitspreis: '0,34' }, today).arbeitspreis).toMatch('Cent');
     expect(validateSetup({ ...valid, reading_today: '22.018' }, today).reading_today).toMatch('Zahlendreher');
-    for (const value of ['', '-1', '34.2', 'NaN', '1e9']) expect(validateSetup({ ...valid, arbeitspreis: value }, today)).toHaveProperty('arbeitspreis');
+    for (const value of ['-1', '34.2', 'NaN', '1e9']) expect(validateSetup({ ...valid, arbeitspreis: value }, today)).toHaveProperty('arbeitspreis');
   });
   it('keeps the start within the last twelve months', () => {
     for (const start of ['', '2099-01-01', '2026-02-30', '2025-12-22']) expect(validateSetup({ ...valid, start }, today)).toHaveProperty('start');
@@ -34,7 +34,11 @@ describe('validateSetup', () => {
   });
   it('asks for a positive factor only for gas', () => {
     expect(validateSetup({ ...valid, umrechnungsfaktor: '0' }, today)).toEqual({});
-    for (const umrechnungsfaktor of ['', '0']) expect(validateSetup({ ...valid, type: 'gas', umrechnungsfaktor }, today)).toHaveProperty('umrechnungsfaktor');
+    expect(validateSetup({ ...valid, type: 'gas', umrechnungsfaktor: '0' }, today)).toHaveProperty('umrechnungsfaktor');
+  });
+  it('needs neither prices nor payment, factor or yearly usage', () => {
+    expect(validateSetup({ ...valid, type: 'gas', arbeitspreis: '', grundpreis: '', abschlag: '', umrechnungsfaktor: '', expected_usage: '' }, today)).toEqual({});
+    expect(validateSetup({ ...valid, expected_usage: '0' }, today)).toHaveProperty('expected_usage');
   });
 });
 
@@ -43,6 +47,11 @@ describe('setupOutcome', () => {
     expect(setupOutcome(valid, today)).toMatchObject({ state: 'forecast', lastDay: '2027-04-30' });
     expect(setupOutcome({ ...valid, reading_start: '' }, today)).toMatchObject({ balance: null, hint: { title: 'Noch eine Ablesung fehlt' } });
   });
+  it('names missing prices and forecasts from the yearly usage of the last bill', () => {
+    expect(setupOutcome({ ...valid, arbeitspreis: '' }, today)).toMatchObject({ balance: null, hint: { title: 'Preise fehlen' } });
+    expect(setupOutcome({ ...valid, abschlag: '' }, today)).toMatchObject({ balance: null, hint: { title: 'Abschlag fehlt' } });
+    expect(setupOutcome({ ...valid, reading_start: '', expected_usage: '3.000' }, today)).toMatchObject({ state: 'forecast', hint: null });
+  });
   it('shows no amount for gas before enough of the heating season is measured', () => {
     const gas: SetupValues = { ...valid, type: 'gas', umrechnungsfaktor: '10,3', reading_start: '7.893', reading_today: '7.993' };
     expect(setupOutcome(gas, '2026-07-15')).toMatchObject({ balance: null, hint: { title: 'Noch zu früh für eine Prognose' } });
@@ -50,19 +59,18 @@ describe('setupOutcome', () => {
 });
 
 describe('sendSetup', () => {
-  it('saves the meter with the first reading, then the one from today', async () => {
+  it('saves everything in one request, unknown values as unknown', async () => {
     saves();
-    expect(await sendSetup(client, 'u1', setupDraft(valid, today))).toEqual({ status: 'saved', meterId: 'm1', readingSaved: true });
-    expect(calls('setup_meter')[0].p_payload).toEqual({ name: 'Strom', type: 'electricity', provider: 'Stadtwerke', period_start: '2026-05-01', period_end: null,
-      grundpreis: 12.5, arbeitspreis: 34.2, abschlag: 78, umrechnungsfaktor: 1, reading_date: '2026-05-01', reading_value: 22118 });
-    expect(calls('record_reading')[0].p_payload).toEqual({ meter_id: 'm1', date: today, value: 23880 });
+    expect(await sendSetup(client, 'u1', setupDraft({ ...valid, grundpreis: '', expected_usage: '2.900' }, today))).toEqual({ status: 'saved' });
+    expect(calls('create_meter')).toHaveLength(1);
+    expect(calls('create_meter')[0].p_payload).toEqual({ name: 'Strom', type: 'electricity', provider: 'Stadtwerke', starts_on: '2026-05-01',
+      grundpreis: null, arbeitspreis: 34.2, abschlag: 78, umrechnungsfaktor: 1, expected_usage: 2900, readings: [{ date: '2026-05-01', value: 22118 }, { date: today, value: 23880 }] });
     expect(sessionStorage).toHaveLength(0);
   });
-  it('starts with the reading from today when the first one is unknown', async () => {
+  it('sends only the readings that are known', async () => {
     saves();
     await sendSetup(client, 'u1', setupDraft({ ...valid, reading_start: '' }, today));
-    expect(calls('setup_meter')[0].p_payload).toMatchObject({ reading_date: today, reading_value: 23880 });
-    expect(calls('record_reading')).toEqual([]);
+    expect(calls('create_meter')[0].p_payload.readings).toEqual([{ date: today, value: 23880 }]);
   });
   it('repeats a lost answer with the identical request', async () => {
     rpc.mockRejectedValueOnce(new Error('lost'));
@@ -71,19 +79,13 @@ describe('sendSetup', () => {
     expect(loadSetupDraft('u2')).toBeNull();
     saves();
     await sendSetup(client, 'u1', stored);
-    expect(calls('setup_meter')[1]).toEqual(calls('setup_meter')[0]);
+    expect(calls('create_meter')[1]).toEqual(calls('create_meter')[0]);
     expect(loadSetupDraft('u1')).toBeNull();
   });
   it('releases the input after a definite rejection', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '22023' } });
     expect(await sendSetup(client, 'u1', setupDraft(valid, today))).toEqual({ status: 'rejected' });
     expect(loadSetupDraft('u1')).toBeNull();
-  });
-  it('reports a meter whose second reading is open and leaves that reading to "Ablesen"', async () => {
-    saves({ data: null, error: { code: '08006' } });
-    expect(await sendSetup(client, 'u1', setupDraft(valid, today))).toEqual({ status: 'saved', meterId: 'm1', readingSaved: false });
-    expect(loadSetupDraft('u1')).toBeNull();
-    expect(sessionStorage.getItem('parity:reading:u1:m1')).not.toBeNull();
   });
   it('sends nothing without session storage or for another account', async () => {
     expect(await sendSetup(client, 'u2', setupDraft(valid, today))).toEqual({ status: 'unsent' });

@@ -1,0 +1,30 @@
+# Umstellung auf Verträge und Abrechnungsjahre
+
+Erst nach dem Livegang des Redesigns und nur mit Martins ausdrücklichem Okay. Bis dahin gelten `contracts` und `rates`.
+
+## Ablauf
+
+1. Frisches Backup ziehen.
+2. Migration `20261222160000_split_model_writes.sql` anwenden. Sie ergänzt nur und ändert für die laufende App nichts.
+3. `1_cutover.sql` ausführen. Eine Transaktion: neue Tabellen aus den alten füllen, prüfen, alte Tabellen gegen Änderungen sperren. Bei einem Fehler bleibt alles beim Alten. Die Ausgabe nennt Konditionen, die nie gegolten haben und deshalb fehlen.
+4. Die neue App veröffentlichen.
+
+Zwischen Schritt 3 und 4 zeigt die alte App weiter alles an, lehnt aber Änderungen an Preisen, Abschlägen und Zeiträumen ab. Ablesungen gehen durch.
+
+## Zurück
+
+`2_back.sql` ausführen, dann in Vercel die vorige Version wieder live schalten. Was seit der Umstellung eingetragen wurde, bleibt erhalten, mit drei Ausnahmen:
+
+- Einträge mit unbekanntem Preis, Abschlag oder Gasfaktor. Die alte Struktur kennt kein „unbekannt“. Die Ausgabe listet sie auf.
+- Der Jahresverbrauch laut Abrechnung.
+- Frühere Fassungen, die seit der Umstellung entstanden sind.
+
+Die ersten beiden stehen weiter in den neuen Tabellen, bis `1_cutover.sql` erneut läuft und sie überschreibt.
+
+## Geprüft (22.12.2026, nur lokal, PostgreSQL 16, erfundene Daten)
+
+- Umstellung und Rückweg mit den zwölf Zählern aus `docs/verification/split-model/fixture.sql`: Prognosen vorher und nachher gleich.
+- Schreibfunktionen: `docs/verification/split-model/writes.sql`, nach Schritt 3 ausführen. Macht alles rückgängig.
+- Die App im Browser gegen die umgestellte Datenbank, danach der Rückweg mit den neuen Einträgen und eine zweite Umstellung.
+
+Nicht geprüft: echtes Backup und das gehostete Projekt.

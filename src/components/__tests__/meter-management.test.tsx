@@ -14,7 +14,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('Verwalten', () => {
   it('gibt nach Menü → Entfernen → Abbrechen den Fokus zurück und erlaubt erneutes Öffnen', async () => {
     const user = userEvent.setup();
-    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], readings: [], ratesByContract: {} }} />);
+    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], readings: [], ratesByContract: {}, entriesByContract: {} }} />);
     const trigger = screen.getByRole('button', { name: `${meter.name} verwalten` });
     await user.click(trigger); await user.click(screen.getByRole('menuitem', { name: 'Entfernen' }));
     await user.click(await screen.findByRole('button', { name: 'Abbrechen' }));
@@ -26,7 +26,7 @@ describe('Verwalten', () => {
   it('edits the detail name inline, retains failed input and confirms the saved name', async () => {
     const user = userEvent.setup();
     api.renameMeter.mockRejectedValueOnce(new MeterManagementError('Bitte erneut versuchen.')).mockResolvedValueOnce({ ...meter, name: 'Kellerstrom' });
-    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, readings: [] }} />);
+    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, entriesByContract: {}, readings: [] }} />);
     await user.click(screen.getByRole('button', { name: `${meter.name} umbenennen` }));
     const input = screen.getByLabelText<HTMLInputElement>('Zählername');
     expect(input).toHaveFocus();
@@ -41,7 +41,7 @@ describe('Verwalten', () => {
   it('cancels inline edits with Escape and locks cancellation and duplicate sends while saving', async () => {
     const user = userEvent.setup();
     api.renameMeter.mockReturnValue(new Promise(() => {}));
-    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, readings: [] }} />);
+    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, entriesByContract: {}, readings: [] }} />);
     const trigger = screen.getByRole('button', { name: `${meter.name} umbenennen` });
     await user.click(trigger); await user.clear(screen.getByLabelText('Zählername')); await user.type(screen.getByLabelText('Zählername'), 'Entwurf');
     await user.keyboard('{Escape}');
@@ -75,7 +75,7 @@ describe('Verwalten', () => {
     expect(close).not.toHaveBeenCalled(); expect(api.removeMeter).toHaveBeenCalledOnce();
   });
   it('verwendet für einen ungültigen Zeitraum nie still den neuesten und bietet einen Rückweg', () => {
-    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, readings: [] }} initialContractId="gelöscht" />);
+    render(<ContractDetail initialMeter={meter} initialData={{ contracts: [], ratesByContract: {}, entriesByContract: {}, readings: [] }} initialContractId="gelöscht" />);
     expect(screen.getByRole('heading', { name: 'Zeitraum nicht verfügbar' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Zum aktuellen Zeitraum' })).toHaveAttribute('href', `/meter/${meter.id}`);
     expect(screen.queryByRole('button', { name: 'Alle Ablesungen' })).toBeNull();
