@@ -5,17 +5,17 @@ import Link from 'next/link';
 import { Trash2 } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
 import type { LeaveGuard } from '@/lib/meter-view';
-import { formatReading, readingUnit } from '@/lib/readings';
+import { formatReading } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
-import type { Meter, Reading } from '@/lib/types';
+import type { Reading } from '@/lib/types';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 
 const day = (reading: Reading) => formatDate(reading.date, 'de-DE');
 
 /** Mounted only while the dialog is open. Deleting asks in the row itself, never in a second dialog. */
-function Readings({ meter, readings, addHref, leaveGuard, onDeleted }: {
-  meter: Meter; readings: Reading[]; addHref: string; leaveGuard: RefObject<LeaveGuard | null>; onDeleted: (id: string) => void;
+function Readings({ unit, readings, addHref, leaveGuard, onDeleted }: {
+  unit: string; readings: Reading[]; addHref: string; leaveGuard: RefObject<LeaveGuard | null>; onDeleted: (id: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -52,7 +52,7 @@ function Readings({ meter, readings, addHref, leaveGuard, onDeleted }: {
         <thead className="sr-only"><tr><th scope="col">Datum</th><th scope="col">Zählerstand</th><th scope="col">Aktionen</th></tr></thead>
         <tbody>{readings.map(reading => asking === reading.id ? <tr key={reading.id}>
           <td colSpan={3} className="reading-confirm">
-            <p>{day(reading)} mit {formatReading(reading.value)} {readingUnit(meter.type)} löschen?</p>
+            <p>{day(reading)} mit {formatReading(reading.value)} {unit} löschen?</p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div>
               <Button autoFocus variant="outline" disabled={busy} onClick={() => cancel(reading.id)}>Abbrechen</Button>
@@ -61,7 +61,7 @@ function Readings({ meter, readings, addHref, leaveGuard, onDeleted }: {
           </td>
         </tr> : <tr key={reading.id}>
           <th scope="row">{day(reading)}</th>
-          <td>{formatReading(reading.value)} {readingUnit(meter.type)}</td>
+          <td>{formatReading(reading.value)} {unit}</td>
           <td className="reading-delete"><Button ref={button => { if (button) deleteButtons.current.set(reading.id, button); else deleteButtons.current.delete(reading.id); }}
             variant="ghost" size="icon" disabled={busy} aria-label={`Ablesung vom ${day(reading)} löschen`} onClick={() => ask(reading.id)}><Trash2 aria-hidden="true" /></Button></td>
         </tr>)}</tbody>

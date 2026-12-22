@@ -130,15 +130,15 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .condition-values dd { overflow-wrap: anywhere; text-align: right; }
 .condition-entry { margin-top: var(--sys-gap-group); padding-block: var(--sys-gap-inline); border-top: 1px solid var(--sys-color-border-weak); }
 .condition-entry[open] > :not(summary) { margin-top: var(--sys-gap-group); }
-.conditions summary, .condition-dialog summary { cursor: pointer; overflow-wrap: anywhere; }
+.condition-dialog summary { cursor: pointer; overflow-wrap: anywhere; }
 .conditions .form-actions { flex-wrap: wrap; }
 .conditions .form-actions > button { max-width: 100%; white-space: normal; height: auto; min-height: var(--sys-size-control-min); }
-.conditions button, .condition-dialog button { overflow-wrap: anywhere; }
+.condition-dialog button { overflow-wrap: anywhere; }
 .condition-dialog[data-slot=dialog-content] { gap: var(--sys-gap-group); }
 .condition-dialog fieldset { display: grid; gap: var(--sys-gap-field); min-width: 0; }
 .condition-dialog .form-actions { margin-top: var(--sys-gap-group); }
 .condition-dialog .parity-form, .condition-dialog dd { min-width: 0; }
-.condition-dialog summary:focus-visible, .conditions summary:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
+.condition-dialog summary:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 
 .period-end-action { white-space: normal; height: auto; max-width: 100%; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .2em; }
 .period-end-dialog { overflow-wrap: anywhere; }
@@ -162,7 +162,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .meter-delete-title:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 
 .detail-toolbar { justify-content: space-between; margin-bottom: var(--sys-gap-group); }
-.detail-toolbar h2 { font: var(--sys-font-section); }
 .detail-card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-inline); }
 .detail-toolbar > button { max-width: 100%; white-space: normal; height: auto; }
 .period-details { display: grid; }

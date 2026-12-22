@@ -191,12 +191,20 @@ function RateHistory({ contract, rates, isGas, userId, today, leaveGuard, onChan
     const interval = conditionRange(contract, rates, rate.effective_from);
     return !interval ? 'Wirkt sich nicht auf den gewählten Zeitraum aus.' : interval.end ? `Bis einschließlich ${dateLabel(dayBefore(interval.end))}` : 'Gilt bis zur nächsten Änderung.';
   }
-  const title = !editing ? 'Preise und Abschlag' : confirmClose ? uncertain ? 'Später weiterprüfen?' : 'Eingaben verwerfen?' : pendingDate ? 'Gültigkeitsdatum ändern?' : step === 'success' ? operation === 'delete' ? 'Konditionen gelöscht' : 'Konditionen gespeichert' : step === 'review' ? operation === 'delete' ? 'Konditionen löschen?' : operation === 'correct' ? 'Korrektur prüfen' : `Neue Konditionen ab ${dateLabel(date)}` : operation === 'correct' ? 'Konditionen korrigieren' : 'Konditionen ändern';
-  const description = !editing ? formatPeriodLabel(contract)
-    : confirmClose ? uncertain ? 'Die Speicherung bleibt zur Prüfung erhalten. Öffne dafür erneut „Konditionen ändern“ in diesem Zeitraum.' : 'Die Änderungen wurden noch nicht gespeichert.'
-      : pendingDate ? 'Die eingegebenen Werte werden durch die am neuen Datum gültigen Konditionen ersetzt.'
-        : step === 'success' ? beyondEstimate ? 'Die Konditionen sind gespeichert. Für ihre Kostenauswirkung lege das Zeitraumende fest.' : 'Die Einschätzung verwendet jetzt die bestätigten Konditionen.'
-          : `Für diesen Abrechnungszeitraum${operation === 'correct' ? ' · die bisherige Fassung bleibt erhalten' : ''}.`;
+  const deleting = operation === 'delete', correcting = operation === 'correct';
+  function headingTexts(): [title: string, description: string] {
+    if (!editing) return ['Preise und Abschlag', formatPeriodLabel(contract)];
+    if (confirmClose) return uncertain
+      ? ['Später weiterprüfen?', 'Die Speicherung bleibt zur Prüfung erhalten. Öffne dafür erneut „Konditionen ändern“ in diesem Zeitraum.']
+      : ['Eingaben verwerfen?', 'Die Änderungen wurden noch nicht gespeichert.'];
+    if (pendingDate) return ['Gültigkeitsdatum ändern?', 'Die eingegebenen Werte werden durch die am neuen Datum gültigen Konditionen ersetzt.'];
+    if (step === 'success') return [deleting ? 'Konditionen gelöscht' : 'Konditionen gespeichert', beyondEstimate
+      ? 'Die Konditionen sind gespeichert. Für ihre Kostenauswirkung lege das Zeitraumende fest.' : 'Die Einschätzung verwendet jetzt die bestätigten Konditionen.'];
+    const scope = `Für diesen Abrechnungszeitraum${correcting ? ' · die bisherige Fassung bleibt erhalten' : ''}.`;
+    if (step === 'edit') return [correcting ? 'Konditionen korrigieren' : 'Konditionen ändern', scope];
+    return [deleting ? 'Konditionen löschen?' : correcting ? 'Korrektur prüfen' : `Neue Konditionen ab ${dateLabel(date)}`, scope];
+  }
+  const [title, description] = headingTexts();
   return <>
     <DialogHeader><DialogTitle ref={heading} tabIndex={-1}>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
     {/* Hidden instead of removed: "Abbrechen" returns to the same open entry. */}

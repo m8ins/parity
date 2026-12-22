@@ -35,7 +35,8 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
   onRates: (rates: Rate[]) => void; onReadingDeleted: (id: string) => void;
 }) {
   const [trial, setTrial] = useState<number | null>(null);
-  const outcome = periodOutcome(meter, contract, readings, rates, today);
+  // Opening a dialog renders the page again; the forecast stays the same.
+  const outcome = useMemo(() => periodOutcome(meter, contract, readings, rates, today), [meter, contract, readings, rates, today]);
   const { state, hint, projection, plan, lastDay, assumed } = outcome;
   const recorded = plan?.recorded ?? 0;
   const amount = trial ?? recorded;
@@ -93,7 +94,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
     <div className="meter-facts">
       <section aria-label="Ablesungen"><h2 className="section-title">Ablesungen</h2>
         {latest.length > 0 ? <dl>{latest.map(reading => <div key={reading.id}><dt>{formatDate(reading.date, 'de-DE')}</dt><dd>{formatReading(reading.value)} {unit}</dd></div>)}</dl> : <p>Noch keine</p>}
-        <ReadingsDialog meter={meter} readings={readings} addHref={`/ablesen?meter=${meter.id}${contract ? `&period=${contract.id}` : ''}`} leaveGuard={leaveGuard} onDeleted={onReadingDeleted} {...dialog('readings')} />
+        <ReadingsDialog unit={unit} readings={readings} addHref={`/ablesen?meter=${meter.id}${contract ? `&period=${contract.id}` : ''}`} leaveGuard={leaveGuard} onDeleted={onReadingDeleted} {...dialog('readings')} />
       </section>
       <section aria-label="Abrechnungen"><h2 className="section-title">Abrechnungen</h2>
         {settled.length > 0 ? <dl>{settled.map(item => {
