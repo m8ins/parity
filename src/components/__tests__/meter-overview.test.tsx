@@ -66,9 +66,7 @@ describe('Zählerseite', () => {
     expect(screen.getByRole('button', { name: 'Details bearbeiten' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: meter.name }));
     await userEvent.click(screen.getByRole('button', { name: 'Alle Ablesungen' }));
-    expect(screen.getByRole('heading', { name: 'Ablesungen' })).toHaveFocus();
-    expect(screen.queryByRole('combobox', { name: 'Abrechnungszeitraum' })).toBeNull();
-    expect(screen.getAllByRole('row')).toHaveLength(data.readings.length + 1);
+    expect(within(screen.getByRole('dialog', { name: 'Ablesungen' })).getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });
   it('names the assumed end of a long-running open period', () => {
     const { meter, data } = understandingFixture('electricity');
