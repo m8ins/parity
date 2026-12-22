@@ -47,7 +47,9 @@ export function SettleYear({ userId, meter, data, period: initial, asOf, isPrevi
     if (closing && readingSaved) setReadings(previous => previous.some(item => item.date === closing.payload.date) ? previous
       : [...previous, { ...closing.payload, id: closing.requestId, created_at: '' }]);
     setPeriod(saved);
-    if (status === 'saved' && !settleStep(saved, contracts, today)) router.replace(props.back);
+    // Without a connection, refreshing would reload the page and lose what is typed.
+    if (status !== 'saved') return;
+    if (!settleStep(saved, contracts, today)) router.replace(props.back);
     router.refresh();
   }
   return settleStep(period, contracts, today) === 'next' ? <NextYear {...props} arrived={period !== initial} /> : <Result {...props} hasNext={isNewestPeriod(period, contracts)} onResult={resultSaved} />;
@@ -75,7 +77,8 @@ const focusField = (id: string) => requestAnimationFrame(() => document.getEleme
 function Result({ userId, meter, data, period, today, back, isPreview, hasNext, onResult }: StepProps & { /** A new year follows. */ hasNext: boolean; onResult: (result: ResultSaved, closing: ReadingDraft | null) => void }) {
   const [lastDay, setLastDay] = useState(() => initialLastDay(period));
   // Read on the last evening instead of the next morning: the same value.
-  const [suggested] = useState(() => { const reading = data.readings.find(item => item.date === lastDay); return reading ? formatReading(reading.value) : ''; });
+  const suggestion = (day: string) => { const reading = data.readings.find(item => item.date === day); return reading ? formatReading(reading.value) : ''; };
+  const suggested = suggestion(lastDay);
   const [value, setValue] = useState(suggested);
   const [accepted, setAccepted] = useState(false);
   const [kind, setKind] = useState('');
@@ -93,7 +96,10 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
   const end = morningAfter && morningAfter <= today ? morningAfter : null;
   // The closing reading belongs to the morning after the last day.
   const existing = end ? data.readings.find(reading => reading.date === end) : undefined;
-  const check = useMemo(() => end && !existing ? checkReading(meter, data, end, value) : noCheck, [meter, data, end, existing, value]);
+  const check = useMemo(() => end && !existing
+    // An open year ends with this reading; otherwise it would be judged by the next one.
+    ? checkReading(meter, { ...data, contracts: data.contracts.map(item => item.id === period.id ? { ...item, period_end: end } : item) }, end, value)
+    : noCheck, [meter, data, period, end, existing, value]);
   const doubtful = check.problem?.kind === 'confirm' && !accepted;
   const closing = existing || doubtful ? null : check.value;
   const forecast = useMemo(() => end && (existing || closing !== null) ? settledForecast(meter, period, end, data.readings, data.ratesByContract[period.id] ?? [], today, closing) : null,
@@ -148,7 +154,7 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
     <form className="setup-body" onSubmit={submit} noValidate aria-busy={busy}>
       <Title step={hasNext ? 1 : undefined} lead={formatPeriodLabel(end ? { ...period, period_end: end } : period)}>{meter.name}</Title>
       <div className="setup-fields">
-        {!period.period_end && <FlowField id="settle-lastDay" label="Abgerechnet bis" type="date" min={period.period_start} value={lastDay} readOnly={locked} error={errors.lastDay} onChange={event => { changeDay(event.target.value); setAccepted(false); }} />}
+        {!period.period_end && <FlowField id="settle-lastDay" label="Abgerechnet bis" type="date" min={period.period_start} value={lastDay} readOnly={locked} error={errors.lastDay} onChange={event => { changeDay(event.target.value); if (value === suggested) setValue(suggestion(event.target.value)); setAccepted(false); }} />}
         {existing ? <FlowField id="settle-value" label="Zählerstand am Ende" unit={unit} value={formatReading(existing.value)} readOnly hint={`Schon abgelesen am ${longDay(existing.date)}. ${calculated}`} />
           : <div>
             <FlowField id="settle-value" label="Zählerstand am Ende" unit={unit} live value={value} readOnly={locked} onChange={event => { changeValue(event.target.value); setAccepted(false); }}

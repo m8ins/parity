@@ -87,6 +87,28 @@ describe('entering the bill', () => {
     expect(calls('set_billing_period_end')[0]).toMatchObject({ p_expected_end: null, p_end: '2026-11-01' });
     expect(calls('save_billing_settlement')[0].p_expected_period.period_end).toBe('2026-11-01');
   });
+  it('questions a typo in the closing reading of a year without a recorded end', async () => {
+    show('ended-open');
+    fill('Zählerstand am Ende', '66.900');
+    expect(screen.getByText('Viel mehr als üblich. Zahlendreher?')).toBeVisible();
+  });
+  it('takes a prefilled reading back when the last day changes, but keeps a typed one', () => {
+    const { meter, data } = understandingFixture('ended-open');
+    data.readings.push({ id: 'evening', meter_id: meter.id, date: '2026-10-31', value: 6690, created_at: '' });
+    render(<SettleYear userId="u1" meter={meter} data={data} period={data.contracts[0]} asOf={UNDERSTANDING_AS_OF} />);
+    expect(screen.getByLabelText('Zählerstand am Ende')).toHaveValue('6.690');
+    fill('Abgerechnet bis', '2026-11-10');
+    expect(screen.getByLabelText('Zählerstand am Ende')).toHaveValue('');
+    fill('Zählerstand am Ende', '6.790'); fill('Abgerechnet bis', '2026-11-11');
+    expect(screen.getByLabelText('Zählerstand am Ende')).toHaveValue('6.790');
+  });
+  it('keeps the input and does not reload the page while offline', async () => {
+    show('ended');
+    getUser.mockRejectedValue(new Error('offline'));
+    await enterBill(); await press('Speichern und weiter');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nicht gesendet');
+    expect(refresh).not.toHaveBeenCalled(); expect(screen.getByLabelText('Betrag')).toHaveValue('17');
+  });
   it('repeats the same request while the answer is missing', async () => {
     const { period } = show('ended');
     database(period);
