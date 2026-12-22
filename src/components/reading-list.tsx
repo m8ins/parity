@@ -33,12 +33,13 @@ function saveLabel(ready: number, open: number) {
 
 /** All meters in one list: open one, type, next one, save once. Every reading is
  * its own protected request, so one failure never blocks or repeats another. */
-export function ReadingList({ userId, meters, data, initialMeterId }: {
+export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }: {
   userId: string; meters: Meter[]; data: Record<string, MeterData>; initialMeterId?: string;
+  /** Where saving and cancelling lead. */ back?: string;
 }) {
   const router = useRouter();
   const [date, setDate] = useState(localToday);
-  const [open, setOpen] = useState(meters.some(meter => meter.id === initialMeterId) ? initialMeterId! : meters[0]?.id ?? '');
+  const [open, setOpen] = useState(initialMeterId ?? meters[0]?.id ?? '');
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -118,13 +119,13 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
     }
     inFlight.current = false; setBusy(false);
     if (failed) { setOpen(failed); setMessage('Nicht alles wurde gespeichert.'); router.refresh(); return; }
-    router.push('/'); router.refresh();
+    router.push(back); router.refresh();
   }
 
   return <main className="parity-page reading-page">
     <div className="reading-page-head">
       <h1>Ablesen</h1>
-      <Link href="/" className="text-action" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); else if (dirty) { event.preventDefault(); setLeaving(true); } }}>Abbrechen</Link>
+      <Link href={back} className="text-action" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); else if (dirty) { event.preventDefault(); setLeaving(true); } }}>Abbrechen</Link>
     </div>
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
@@ -175,7 +176,7 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
         </DialogHeader>
         <div className="form-actions setup-actions">
           <Button variant="outline" onClick={() => setLeaving(false)}>Weiter ablesen</Button>
-          <Button onClick={() => router.push('/')}>{items.some(item => item.pending) ? 'Später prüfen' : 'Verwerfen'}</Button>
+          <Button onClick={() => router.push(back)}>{items.some(item => item.pending) ? 'Später prüfen' : 'Verwerfen'}</Button>
         </div>
       </DialogContent>
     </Dialog>

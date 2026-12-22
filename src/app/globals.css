@@ -111,51 +111,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .numeric { font-variant-numeric: var(--sys-numeric-variant); }
 .parity-page { width: 100%; max-width: var(--sys-size-page); margin-inline: auto; padding: var(--ref-space-s-l) var(--sys-inset-page) var(--ref-space-xl-3xl); }
 .parity-page h1 { font: var(--sys-font-page-title); }
-.reading-dialog[data-slot=dialog-content] {
-  display: block;
-}
-@media (min-width: 640px) {
-  .reading-dialog[data-slot=dialog-content] { max-width: min(32rem, calc(100% - 2rem)); }
-}
-.reading-dialog h2 { font: var(--sys-font-title); text-align: left; overflow-wrap: anywhere; }
-.reading-dialog > [data-slot=dialog-header] { margin-block-end: var(--sys-gap-field); }
-.reading-form { display: grid; gap: var(--sys-gap-field); }
-.reading-field { display: grid; gap: var(--sys-gap-label); min-width: 0; }
-.reading-field label { font: var(--sys-font-label); }
-.reading-dialog[data-keyboard=true] .reading-input:focus { outline: var(--sys-focus-width) solid var(--cmp-form-border-focus); outline-offset: var(--sys-focus-offset); }
-.reading-input[data-slot=input][aria-invalid=true] { border: var(--sys-error-width) solid var(--cmp-form-border-error); }
-.reading-value { display: flex; align-items: baseline; gap: var(--sys-gap-inline); }
-.reading-value .reading-input { font: var(--sys-font-title); font-variant-numeric: var(--sys-numeric-variant); text-align: right; }
-.reading-unit { font: var(--sys-font-control); white-space: nowrap; }
-.reading-hint, .reading-error { font: var(--sys-font-support); }
-.reading-hint { color: var(--sys-color-content-secondary); }
-.reading-error { color: var(--sys-color-content-utility-error); }
-.reading-actions { display: grid; gap: var(--sys-gap-group); }
-.sheet-handle { display: none; }
-@media (max-width: 639px) {
-  .reading-dialog[data-slot=dialog-content] {
-    padding-top: 0;
-  }
-  .sheet-handle { display: flex; width: 100%; min-height: var(--sys-size-target-min); align-items: center; justify-content: center; touch-action: none; user-select: none; cursor: grab; }
-  .sheet-handle::after { content: ''; width: 3rem; height: .25rem; background: var(--sys-color-content-secondary); border-radius: var(--sys-radius-control); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .reading-dialog[data-slot=dialog-content] { animation: none; transition: none; }
-}
-
-.reading-discard [data-slot=button] { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: var(--sys-size-target-min); }
-
-.reading-dialog [data-slot=dialog-header] { text-align: left; }
-.reading-form, .reading-field, .reading-actions { grid-template-columns: minmax(0, 1fr); }
-.reading-form > *, .reading-field > * { min-width: 0; }
-.reading-field label, .reading-hint { overflow-wrap: anywhere; }
-.reading-actions button { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: var(--sys-size-target-min); }
-/* A compact spacing step preserves whole action words at 200% text on a
-   320px phone. Typography stays at the same rem size; no viewport scaling. */
-@media (max-width: 359px) {
-  .reading-dialog[data-slot=dialog-content] { padding-inline: var(--sys-gap-group); }
-  .reading-actions button { padding-inline: var(--sys-gap-inline); overflow-wrap: normal; word-break: normal; }
-}
 
 /* Setup extends the shared Operate controls; no independent palette. */
 .meter-setup-dialog { max-width: 40rem; }

@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readingSchema } from './readings';
-import type { Reading } from './types';
 
 export interface ReadingDraft {
   requestId: string;
@@ -25,7 +24,7 @@ export function discardReadingDraft(userId: string, meterId: string) {
   sessionStorage.removeItem(storageKey(userId, meterId));
 }
 
-export type ReadingResult = { status: 'saved'; reading: Reading } | { status: 'rejected' | 'uncertain' | 'storage' };
+export type ReadingResult = { status: 'saved' | 'rejected' | 'uncertain' | 'storage' };
 
 /** Stores the exact request first, so a lost answer can be repeated with the same
  * id. The draft stays until the reading is confirmed or explicitly discarded. */
@@ -40,6 +39,6 @@ export async function sendReading(client: SupabaseClient, userId: string, draft:
     if (error || !data) return { status: 'uncertain' };
     // A failed local cleanup must never turn a confirmed commit into a new insert.
     try { discardReadingDraft(userId, draft.payload.meter_id); } catch { /* same key remains safe */ }
-    return { status: 'saved', reading: data as Reading };
+    return { status: 'saved' };
   } catch { return { status: 'uncertain' }; }
 }

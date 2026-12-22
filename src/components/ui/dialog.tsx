@@ -50,11 +50,9 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  presentation = "default",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  presentation?: "default" | "reading"
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -62,8 +60,7 @@ function DialogContent({
       <DialogSurface
         data-slot="dialog-content"
         className={cn(
-          "parity-dialog fixed z-50 w-full outline-none",
-          presentation !== "reading" && "grid gap-6",
+          "parity-dialog fixed z-50 grid w-full gap-6 outline-none",
           className
         )}
         {...props}

@@ -73,7 +73,7 @@ Farben werden in OKLCH definiert. Gelb, Orange und Blau haben dasselbe Chroma (0
 | Grau | `oklch(52% 0 0)` | Nebensächliches |
 | Linie | `oklch(92.5% 0 0)` | Trennt und umrandet |
 | Grund | `oklch(98.5% 0 0)` | Hintergrund |
-| Weiß | `oklch(100% 0 0)` | Cards und Eingaben |
+| Weiß | `oklch(100% 0 0)` | Cards, Eingaben und Top Bar |
 | Orange | `oklch(55% 0.16 40)` | Es reicht nicht: Betrag der Nachzahlung oder Fehler |
 | Blau | `oklch(55% 0.16 260)` | Es kommt was zurück: Betrag der Erstattung. Auch Fokusrahmen |
 
@@ -103,7 +103,7 @@ Schrift und Abstände sind fluid nach [Utopia](https://utopia.fyi), von 360 bis 
 - **Abstände:** Basis 15 auf 16 px, mal 0,25 / 0,5 / 0,75 / 1 / 1,5 / 2 / 3 / 4 / 6 (`3xs` bis `3xl`).
 - **Wachstum** entsteht über Abstandspaare. `l-2xl` wächst zum Beispiel von 30 auf 64 px, während der Text fast gleich bleibt.
 
-Eine feste Top Bar enthält die Wortmarke (führt zur Übersicht), „Ablesen“ und den Account. Es gibt keine Sidebar. Zurück ist ein Link direkt über dem Seitentitel.
+Eine feste Top Bar enthält die Wortmarke (führt zur Übersicht), „Ablesen“ und den Account. Sie ist weiß wie die Cards, mit feiner Linie darunter und ohne Schatten. Es gibt keine Sidebar. Zurück ist ein Link direkt über dem Seitentitel.
 
 ## Elevation & Depth
 

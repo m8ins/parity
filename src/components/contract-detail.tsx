@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { inclusiveEnd } from '@/lib/billing-period';
 import { PeriodEndDialog } from './PeriodEndDialog';
@@ -13,7 +13,7 @@ import { Meter, Reading, MeterData } from '@/lib/types';
 import { localToday, newestFirst, readingUnit } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
-import { meterView, type MeterView } from '@/lib/meter-view';
+import { meterAddress, meterView, type MeterView } from '@/lib/meter-view';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,6 @@ import {
 } from 'lucide-react';
 import { PeriodUnderstanding } from './PeriodUnderstanding';
 import { RateHistory } from '@/components/history-lists';
-import { ReadingDialog } from '@/components/reading-dialog';
 import {
   Table,
   TableBody,
@@ -57,13 +56,11 @@ export function ContractDetail({
   initialMeter,
   initialData,
   initialContractId,
-  initialView = 'overview',
   asOf,
 }: {
   initialMeter: Meter | null;
   initialData: MeterData;
   initialContractId?: string;
-  initialView?: MeterView;
   asOf?: string;
 }) {
   const router = useRouter();
@@ -79,7 +76,9 @@ export function ContractDetail({
   const endButton = useRef<HTMLButtonElement>(null);
   const [ratesByContract, setRatesByContract] = useState(initialData.ratesByContract);
   useEffect(() => setRatesByContract(initialData.ratesByContract), [initialData.ratesByContract]);
-  const [view, setView] = useState<MeterView>(initialView);
+  // The address decides, also when the browser returns here from another page.
+  const searchParams = useSearchParams();
+  const [view, setView] = useState<MeterView>(() => meterView(searchParams.get('view')));
   const viewHeading = useRef<HTMLHeadingElement>(null);
   const viewChanged = useRef(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -132,10 +131,7 @@ export function ContractDetail({
     }
     finally { actionInFlight.current = false; setActionBusy(false); }
   };
-  const address = (next: MeterView, period = selectedContractId) => {
-    const query = new URLSearchParams({ ...(period && { period }), ...(next !== 'overview' && { view: next }) }).toString();
-    return `/meter/${meter!.id}${query && `?${query}`}`;
-  };
+  const address = (next: MeterView, period = selectedContractId) => meterAddress(meter!.id, next, period);
   const showView = (next: MeterView) => {
     viewChanged.current = true;
     setActionError(''); setView(next);
@@ -157,12 +153,8 @@ export function ContractDetail({
     const { error } = await supabase.from('readings').delete().eq('id', rid);
     if (error) throw error;
     setReadings(readings.filter(reading => reading.id !== rid));
-  });
-
-  const handleReadingAdded = (reading: Reading) => {
-    setReadings(previous => newestFirst([reading, ...previous]));
     router.refresh();
-  };
+  });
 
   if (!meter) return <RouteState />;
   if (selectedContractId && !contract) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${meter.id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;
@@ -376,17 +368,9 @@ export function ContractDetail({
       {view === 'readings' && <div>
           <section className="detail-readings" aria-label="Alle Ablesungen">
               <div className="detail-toolbar">
-                <ReadingDialog
-                  meterId={meter.id} userId={meter.user_id}
-              meterName={meter.name}
-              meterType={meter.type}
-                  lastReadingValue={readings[0]?.value}
-                  onSuccess={handleReadingAdded}
-                >
-                  <Button variant="outline" size="sm">
-                    <Plus className="mr-2 h-4 w-4" /> Ablesung hinzufügen
-                  </Button>
-                </ReadingDialog>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/ablesen?meter=${meter.id}${contract ? `&period=${contract.id}` : ''}`}><Plus className="mr-2 h-4 w-4" /> Ablesung hinzufügen</Link>
+                </Button>
               </div>
               {actionErrorTarget === 'readings' && actionError && <p className="form-error" role="alert">{actionError}</p>}
                 <Table>

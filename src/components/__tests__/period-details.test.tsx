@@ -5,7 +5,7 @@ import { ContractDetail } from '../contract-detail';
 import { understandingFixture } from '@/lib/understanding-fixture';
 
 const { rpc, refresh } = vi.hoisted(() => ({ rpc: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh, push: vi.fn() }) }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
 
 const fixture = understandingFixture('electricity');

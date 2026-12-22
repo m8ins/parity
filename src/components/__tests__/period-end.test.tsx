@@ -6,7 +6,7 @@ import { ContractDetail } from '../contract-detail';
 import { understandingFixture } from '@/lib/understanding-fixture';
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
 vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Diagramm</div> }));
 const fixture = understandingFixture('gas');
 const period = { ...fixture.data.contracts[0], period_start: '2025-11-01', period_end: undefined };

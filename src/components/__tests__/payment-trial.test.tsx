@@ -6,7 +6,7 @@ import { understandingFixture } from '@/lib/understanding-fixture';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 const { meter, data } = understandingFixture('electricity');
 const contract = data.contracts[0], rates = data.ratesByContract[contract.id];
 const show = () => render(<ContractDetail initialMeter={meter} initialData={data} asOf="2026-11-16" />);

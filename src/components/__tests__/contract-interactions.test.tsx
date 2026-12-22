@@ -5,7 +5,7 @@ import { ContractDetail } from '../contract-detail';
 import type { Meter, Contract, Rate, MeterData } from '@/lib/types';
 import type { User } from '@supabase/supabase-js';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }),
 }));
 

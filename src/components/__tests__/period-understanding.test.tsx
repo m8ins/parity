@@ -6,7 +6,7 @@ import { ContractDetail } from '../contract-detail';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }) }));
 vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Verbrauchsdiagramm</div> }));
 // jsdom lacks scrolling; keyboard-driven Radix selection scrolls its option.
 Element.prototype.scrollIntoView = vi.fn();
@@ -32,7 +32,7 @@ describe('Verstehen', () => {
     expect(screen.getByRole('heading', { name: 'Voraussichtlich 62 € Nachzahlung' })).toBeInTheDocument();
     expect(screen.getByText('Kosten und Abschlag').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Ablesungen').closest('details')).not.toHaveAttribute('open');
-    expect(screen.getByText('Verbrauchsdiagramm').compareDocumentPosition(screen.getByText('Kosten und Abschlag')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((await screen.findByText('Verbrauchsdiagramm')).compareDocumentPosition(screen.getByText('Kosten und Abschlag')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByText('Kosten und Abschlag'));
     expect(screen.getByText(/Tatsächliche Zahlungen sind nicht erfasst/)).toBeVisible();
     expect(screen.getByText(/^Empfohlener Abschlag ab 1\./)).toBeVisible();
@@ -41,7 +41,7 @@ describe('Verstehen', () => {
     expect(screen.queryByText('Verbrauchsdiagramm')).toBeNull();
     expect(screen.getByRole('table')).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: 'Verlauf' }));
-    expect(screen.getByText('Verbrauchsdiagramm')).toBeVisible();
+    expect(await screen.findByText('Verbrauchsdiagramm')).toBeVisible();
     expect(screen.queryByRole('table')).toBeNull();
     await userEvent.click(screen.getByText('Wie wird gerechnet?'));
     expect(screen.getByText(/Gleichmäßige Stromverteilung/)).toBeVisible();
@@ -104,14 +104,14 @@ describe('Verstehen', () => {
     expect(screen.queryByRole('combobox', { name: 'Abrechnungszeitraum' })).toBeNull();
     expect(screen.getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });
-  it('says that a gas estimate is too early instead of showing an amount in summer', () => {
+  it('says that a gas estimate is too early instead of showing an amount in summer', async () => {
     const { meter, data } = understandingFixture('gas');
     const contract = { ...data.contracts[0], period_start: '2026-04-01', period_end: '2027-04-01' };
     const readings = data.readings.filter(r => r.date >= '2026-04-01');
     render(<PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={data.ratesByContract[contract.id]} asOf="2026-11-01" />);
     expect(screen.getByText(/Noch zu früh für eine Prognose/)).toBeVisible();
     expect(screen.queryByText(/Voraussichtlich/)).toBeNull();
-    expect(screen.getByText('Verbrauchsdiagramm')).toBeVisible();
+    expect(await screen.findByText('Verbrauchsdiagramm')).toBeVisible();
   });
   it('names the assumed end of a long-running open period', () => {
     const { meter, data } = understandingFixture('electricity');
