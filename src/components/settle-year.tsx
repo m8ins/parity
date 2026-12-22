@@ -1,19 +1,19 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { exclusiveEnd, validPeriodEnd } from '@/lib/billing-period';
 import { conditionFields, type ConditionKey, type ConditionValues } from '@/lib/conditions';
 import { formatPeriodLabel } from '@/lib/contracts';
 import { meterAddress } from '@/lib/meter-view';
 import { localToday, setupNumber } from '@/lib/meter-setup';
-import { balanceWords, longDay } from '@/lib/outcome';
+import { balanceText, euro, longDay } from '@/lib/outcome';
 import { checkReading, noCheck } from '@/lib/reading-check';
 import { loadReadingDraft, type ReadingDraft } from '@/lib/reading-request';
 import { formatReading, readingUnit } from '@/lib/readings';
-import { initialLastDay, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, type NextRequest, type ResultRequest, type SaveFailure } from '@/lib/settle-year';
+import { initialLastDay, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
-import type { Contract, Meter, MeterData, Reading } from '@/lib/types';
+import type { Contract, Meter, MeterData } from '@/lib/types';
 import { Balance } from './balance-chart';
 import { FlowField } from './flow-field';
 import { FlowHead } from './flow-head';
@@ -30,7 +30,6 @@ const failures: Record<SaveFailure, string> = {
 };
 /** Below this, the bill and Parity's own figure count as the same. */
 const NOTABLE_DIFFERENCE = 25;
-const words = (balance: number) => { const { amount, word } = balanceWords(balance); return word === 'ausgeglichen' ? word : `${amount} ${word}`; };
 
 /** Enters a finished year's bill, then starts the next year. */
 export function SettleYear({ userId, meter, data, period: initial, asOf, isPreview = false }: {
@@ -43,13 +42,15 @@ export function SettleYear({ userId, meter, data, period: initial, asOf, isPrevi
   const [readings, setReadings] = useState(data.readings);
   const contracts = data.contracts.map(item => item.id === period.id ? period : item);
   const props = { userId, meter, period, today, isPreview, data: { ...data, contracts, readings }, back: meterAddress(meter.id, 'overview', period.id) };
-  function resultSaved(saved: Contract, reading: Reading | null) {
-    if (!settleStep(saved, contracts, today)) { router.replace(props.back); router.refresh(); return; }
-    router.refresh();
-    if (reading) setReadings([...readings, reading]);
+  /** Takes over what is stored, also when a later part of the request failed. */
+  function resultSaved({ status, period: saved, readingSaved }: ResultSaved, closing: ReadingDraft | null) {
+    if (closing && readingSaved) setReadings(previous => previous.some(item => item.date === closing.payload.date) ? previous
+      : [...previous, { ...closing.payload, id: closing.requestId, created_at: '' }]);
     setPeriod(saved);
+    if (status === 'saved' && !settleStep(saved, contracts, today)) router.replace(props.back);
+    router.refresh();
   }
-  return settleStep(period, contracts, today) === 'next' ? <NextYear {...props} arrived={period !== initial} /> : <Result {...props} onSaved={resultSaved} />;
+  return settleStep(period, contracts, today) === 'next' ? <NextYear {...props} arrived={period !== initial} /> : <Result {...props} hasNext={isNewestPeriod(period, contracts)} onResult={resultSaved} />;
 }
 
 interface StepProps { userId: string; meter: Meter; data: MeterData; period: Contract; today: string; /** Where leaving leads. */ back: string; isPreview: boolean }
@@ -71,14 +72,12 @@ function Submit({ failure, busy, isPreview, children }: { failure: SaveFailure |
 }
 const focusField = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
 
-function Result({ userId, meter, data, period, today, back, isPreview, onSaved }: StepProps & { onSaved: (period: Contract, reading: Reading | null) => void }) {
-  const [asked, setAsked] = useState(period);
-  const [lastDay, setLastDay] = useState(() => initialLastDay(period, today));
+function Result({ userId, meter, data, period, today, back, isPreview, hasNext, onResult }: StepProps & { /** A new year follows. */ hasNext: boolean; onResult: (result: ResultSaved, closing: ReadingDraft | null) => void }) {
+  const [lastDay, setLastDay] = useState(() => initialLastDay(period));
   // Read on the last evening instead of the next morning: the same value.
   const [suggested] = useState(() => { const reading = data.readings.find(item => item.date === lastDay); return reading ? formatReading(reading.value) : ''; });
   const [value, setValue] = useState(suggested);
   const [accepted, setAccepted] = useState(false);
-  const [readingSaved, setReadingSaved] = useState(false);
   const [kind, setKind] = useState('');
   const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<{ lastDay?: string; value?: string; kind?: string; amount?: string }>({});
@@ -87,19 +86,21 @@ function Result({ userId, meter, data, period, today, back, isPreview, onSaved }
   const request = useRef<ResultRequest | null>(null);
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
-  const unit = readingUnit(meter.type), rates = data.ratesByContract[period.id] ?? [];
-  const dirty = value !== suggested || kind !== '' || amount.trim() !== '' || lastDay !== initialLastDay(period, today);
+  const unit = readingUnit(meter.type);
+  const dirty = value !== suggested || kind !== '' || amount.trim() !== '' || lastDay !== initialLastDay(period);
 
-  const validEnd = Boolean(lastDay) && validPeriodEnd(lastDay, period.period_start) && exclusiveEnd(lastDay)! <= today;
-  const end = validEnd ? exclusiveEnd(lastDay)! : null;
+  const morningAfter = validPeriodEnd(lastDay, period.period_start) ? exclusiveEnd(lastDay) : null;
+  const end = morningAfter && morningAfter <= today ? morningAfter : null;
   // The closing reading belongs to the morning after the last day.
   const existing = end ? data.readings.find(reading => reading.date === end) : undefined;
-  const check = end && !existing ? checkReading(meter, data, end, value) : noCheck;
+  const check = useMemo(() => end && !existing ? checkReading(meter, data, end, value) : noCheck, [meter, data, end, existing, value]);
   const doubtful = check.problem?.kind === 'confirm' && !accepted;
-  const forecast = end && (existing || (check.value !== null && !doubtful)) ? settledForecast(meter, period, end, data.readings, rates, today, existing ? null : check.value) : null;
+  const closing = existing || doubtful ? null : check.value;
+  const forecast = useMemo(() => end && (existing || closing !== null) ? settledForecast(meter, period, end, data.readings, data.ratesByContract[period.id] ?? [], today, closing) : null,
+    [meter, period, end, existing, closing, data, today]);
   const sum = setupNumber(amount), balance = kind && Number.isFinite(sum) ? (kind === 'due' ? -sum : sum) : null;
   const difference = forecast !== null && balance !== null ? Math.abs(balance - forecast) : 0;
-  const calculated = forecast === null ? '' : `Parity kommt damit auf ${words(forecast)}.`;
+  const calculated = forecast === null ? '' : `Parity kommt damit auf ${balanceText(forecast)}.`;
 
   useUnloadGuard(dirty || busy);
   const edit = <T,>(set: (value: T) => void, key: keyof typeof errors) => (next: T) => { set(next); setErrors(previous => ({ ...previous, [key]: undefined })); setFailure(null); };
@@ -107,7 +108,7 @@ function Result({ userId, meter, data, period, today, back, isPreview, onSaved }
 
   /** An open request for this meter from "Ablesen" would be overwritten, so it goes first. */
   function readingDraft(date: string): ReadingDraft | null | 'other' {
-    if (existing || readingSaved) return null;
+    if (existing) return null;
     const payload = { meter_id: meter.id, date, value: check.value! };
     try {
       const open = loadReadingDraft(userId, meter.id);
@@ -129,45 +130,41 @@ function Result({ userId, meter, data, period, today, back, isPreview, onSaved }
       if (!Number.isFinite(sum)) problems.amount = amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
       const first = (['lastDay', 'value', 'kind', 'amount'] as const).find(key => problems[key]);
       setErrors(problems);
-      if (first || doubtful) { focusField(first === 'kind' ? 'settle-due' : `settle-${first ?? 'value'}`); return; }
+      if (first || doubtful) { focusField(`settle-${first ?? 'value'}`); return; }
       const reading = readingDraft(end!);
       if (reading === 'other') { setErrors({ value: 'Ein früherer Stand ist noch nicht bestätigt. Speichere ihn zuerst unter „Ablesen“.' }); return; }
-      request.current = { period: asked, end: end!, reading, amount: balance!, date: today };
+      request.current = { period, end: end!, reading, amount: balance!, date: today };
     }
     inFlight.current = true; setBusy(true); setFailure(null);
     const sent = request.current!, result = await saveResult(createClient(), userId, sent, pending);
     inFlight.current = false; setBusy(false);
-    // Parts that are saved stay saved: the next attempt only sends the rest.
-    setAsked(result.period);
-    if (result.readingSaved) setReadingSaved(true);
-    if (result.status !== 'saved') { setFailure(result.status); return; }
-    const closing = value.trim() && !existing ? check.value : null;
-    onSaved(result.period, closing === null ? null : { id: 'closing', meter_id: meter.id, date: sent.end, value: closing, created_at: '' });
+    if (result.status !== 'saved') setFailure(result.status);
+    onResult(result, sent.reading);
   }
 
   return <main className="parity-page flow-page" data-steps>
     <FlowHead title="Abrechnung" back={back} busy={busy} dirty={dirty} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter eintragen'}
       discardText="Deine Abrechnung ist noch nicht gespeichert." pendingText="Ob deine Abrechnung gespeichert wurde, ist noch offen. Öffne sie später noch einmal, um es zu prüfen." />
     <form className="setup-body" onSubmit={submit} noValidate aria-busy={busy}>
-      <Title step={isNewestPeriod(period, data.contracts) ? 1 : undefined} lead={formatPeriodLabel(end ? { ...period, period_end: end } : period)}>{meter.name}</Title>
+      <Title step={hasNext ? 1 : undefined} lead={formatPeriodLabel(end ? { ...period, period_end: end } : period)}>{meter.name}</Title>
       <div className="setup-fields">
-        {!period.period_end && <FlowField id="settle-lastDay" label="Abgerechnet bis" type="date" min={period.period_start} value={lastDay} readOnly={locked || asked.period_end != null} error={errors.lastDay} onChange={event => { changeDay(event.target.value); setAccepted(false); }} />}
+        {!period.period_end && <FlowField id="settle-lastDay" label="Abgerechnet bis" type="date" min={period.period_start} value={lastDay} readOnly={locked} error={errors.lastDay} onChange={event => { changeDay(event.target.value); setAccepted(false); }} />}
         {existing ? <FlowField id="settle-value" label="Zählerstand am Ende" unit={unit} value={formatReading(existing.value)} readOnly hint={`Schon abgelesen am ${longDay(existing.date)}. ${calculated}`} />
           : <div>
-            <FlowField id="settle-value" label="Zählerstand am Ende" unit={unit} live value={value} readOnly={locked || readingSaved} onChange={event => { changeValue(event.target.value); setAccepted(false); }}
+            <FlowField id="settle-value" label="Zählerstand am Ende" unit={unit} live value={value} readOnly={locked} onChange={event => { changeValue(event.target.value); setAccepted(false); }}
               error={errors.value ?? (doubtful || check.problem?.kind === 'error' ? check.problem!.text : undefined)} hint={calculated} />
             {doubtful && !errors.value && <button type="button" className="text-action" onClick={() => setAccepted(true)}>Stimmt so</button>}
           </div>}
         <div className="setup-field">
-          <span id="settle-kind">Ergebnis laut Abrechnung</span>
-          <SegmentedControl aria-labelledby="settle-kind" aria-describedby={errors.kind && 'settle-kind-note'} value={kind} onValueChange={changeKind} disabled={locked}
-            options={[{ value: 'due', label: 'Nachzahlung', id: 'settle-due' }, { value: 'refund', label: 'Erstattung' }]} />
+          <span id="settle-kind-label">Ergebnis laut Abrechnung</span>
+          <SegmentedControl id="settle-kind" aria-labelledby="settle-kind-label" aria-describedby={errors.kind && 'settle-kind-note'} value={kind} onValueChange={changeKind} disabled={locked}
+            options={[{ value: 'due', label: 'Nachzahlung' }, { value: 'refund', label: 'Erstattung' }]} />
           {errors.kind && <p className="form-error" id="settle-kind-note">{errors.kind}</p>}
         </div>
         <FlowField id="settle-amount" label="Betrag" unit="€" live value={amount} readOnly={locked} error={errors.amount} onChange={event => changeAmount(event.target.value)}
-          hint={difference > NOTABLE_DIFFERENCE ? `${Math.round(difference).toLocaleString('de-DE')} € Unterschied zu Parity. Haben sich die Preise geändert?` : undefined} />
+          hint={difference > NOTABLE_DIFFERENCE ? `${euro(difference)} Unterschied zu Parity. Haben sich die Preise geändert?` : undefined} />
       </div>
-      <Submit failure={failure} busy={busy} isPreview={isPreview}>{isNewestPeriod(period, data.contracts) ? 'Speichern und weiter' : 'Speichern'}</Submit>
+      <Submit failure={failure} busy={busy} isPreview={isPreview}>{hasNext ? 'Speichern und weiter' : 'Speichern'}</Submit>
     </form>
   </main>;
 }

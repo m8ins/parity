@@ -265,6 +265,8 @@ function usageModel(meter: Meter, history: Reading[]) {
   };
 }
 
+/** Whole euros, without rounding error adding one more. */
+export const roundUpEuro = (amount: number) => Math.ceil(amount - 1e-9);
 // With less than a month left, a new monthly payment no longer takes effect.
 const MIN_DAYS_TO_ADJUST = 28;
 /** First day a changed payment can apply: the current month counts as paid. */
@@ -339,7 +341,7 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     currentYearlyPayment: paymentsKnown ? payments : null,
     difference,
     // Rounded up, so the only buffer is less than one euro per remaining month.
-    recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
+    recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? roundUpEuro((cost - paidBefore) / monthsLeft) : null,
     paymentChange,
     basis: !estimatedWeight['earlier-years'] && !estimatedWeight['annual-level'] ? null
       : estimatedWeight['earlier-years'] >= estimatedWeight['annual-level'] ? 'earlier-years' : 'annual-level',

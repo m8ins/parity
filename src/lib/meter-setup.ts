@@ -33,6 +33,12 @@ export function setupNumber(value: string) {
   return result.success ? result.data : NaN;
 }
 
+/** A price below one cent is one typed in euros. */
+export function centPriceError(value: string) {
+  const price = setupNumber(value);
+  return price > 0 && price < 1 ? 'Bitte in Cent angeben, nicht in Euro.' : undefined;
+}
+
 export function validateSetup(values: SetupValues, today = localToday()): SetupErrors {
   const errors: SetupErrors = {};
   if (values.name.trim().length < 2) errors.name = 'Bitte einen Namen mit mindestens zwei Zeichen eingeben.';
@@ -45,8 +51,8 @@ export function validateSetup(values: SetupValues, today = localToday()): SetupE
     if (empty && !key.startsWith('reading_')) errors[key] = 'Bitte eintragen.';
     if (!empty && !Number.isFinite(setupNumber(values[key]))) errors[key] = 'Nur Ziffern eingeben, Nachkommastellen mit Komma.';
   }
-  const price = setupNumber(values.arbeitspreis);
-  if (price > 0 && price < 1) errors.arbeitspreis = 'Bitte in Cent angeben, nicht in Euro.';
+  const inEuros = centPriceError(values.arbeitspreis);
+  if (inEuros) errors.arbeitspreis = inEuros;
   if (values.type === 'gas' && setupNumber(values.umrechnungsfaktor) === 0) errors.umrechnungsfaktor = 'Der Faktor muss größer als 0 sein.';
   if (!values.reading_start.trim() && !(hasToday && values.reading_today.trim())) errors[hasToday ? 'reading_today' : 'reading_start'] = 'Trag mindestens einen Stand ein.';
   if (hasToday && setupNumber(values.reading_today) < setupNumber(values.reading_start)) errors.reading_today = 'Kleiner als der Stand zu Beginn. Zahlendreher?';

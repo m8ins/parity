@@ -1,5 +1,5 @@
 import { activeRate, calculateProjection } from './calculations';
-import { balanceWords, periodOutcome } from './outcome';
+import { balanceText, periodOutcome } from './outcome';
 import { expectedUsage } from './payment-plan';
 import { formatReading, readingSchema, readingUnit } from './readings';
 import type { Meter, MeterData, Reading } from './types';
@@ -51,7 +51,6 @@ export function checkReading(meter: Meter, data: MeterData, date: string, input:
   const how = !expected ? '' : used > expected * 1.25 ? ', mehr als üblich' : used < expected * 0.75 ? ', weniger als üblich' : ', wie üblich';
   const reading: Reading = { id: 'preview', meter_id: meter.id, date, value, created_at: '' };
   const next = periodOutcome(meter, contract, [...data.readings, reading], rates, date);
-  const words = next.state === 'forecast' ? balanceWords(next.balance!) : null;
   return { value, problem: null, usage: `+${formatReading(Number(used.toFixed(3)))} ${unit}${how}`,
-    forecast: words && `Neue Prognose: ${words.word === 'ausgeglichen' ? 'ausgeglichen' : `${words.amount} ${words.word}`}` };
+    forecast: next.state === 'forecast' ? `Neue Prognose: ${balanceText(next.balance!)}` : null };
 }

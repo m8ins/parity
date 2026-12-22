@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { continuationErrors, continuationPayload, settlementPayload, type ContinuationInput } from './billing-actions';
-import { inclusiveEnd, periodIsFinished, shiftDate } from './billing-period';
-import { activeRate, estimateWindow } from './calculations';
-import { conditionValues, type ConditionValues } from './conditions';
-import { setupNumber } from './meter-setup';
+import { periodIsFinished, shiftDate } from './billing-period';
+import { activeRate, estimateWindow, roundUpEuro } from './calculations';
+import { rejectedConditionCodes } from './condition-request';
+import { conditionValues, laterRates, type ConditionValues } from './conditions';
+import { centPriceError, setupNumber } from './meter-setup';
 import { periodOutcome, type PeriodOutcome } from './outcome';
 import { discardReadingDraft, sendReading, type ReadingDraft } from './reading-request';
 import type { Contract, Meter, MeterData, Rate, Reading } from './types';
@@ -15,27 +16,25 @@ export const isNewestPeriod = (period: Contract, contracts: Contract[]) => contr
 /** What is left to do for a billing year. Saved data alone decides, so the flow
  * can be left after either step and picked up again later, on any device. */
 export function settleStep(period: Contract, contracts: Contract[], today: string): SettleStep | null {
-  if (period.settlement_amount == null) return periodIsFinished(period, today) || (!period.period_end && period.period_start < today) ? 'result' : null;
-  return periodIsFinished(period, today) && isNewestPeriod(period, contracts) ? 'next' : null;
+  // An open period never ends on its own. After its first year a bill can be there.
+  const over = period.period_end ? periodIsFinished(period, today) : estimateWindow(period, today).start > period.period_start;
+  if (period.settlement_amount == null) return over ? 'result' : null;
+  return period.period_end && over && isNewestPeriod(period, contracts) ? 'next' : null;
 }
-/** An open period never ends on its own. After its first year a bill can be there. */
-export const openYearElapsed = (period: Contract, today: string) => !period.period_end && estimateWindow(period, today).start > period.period_start;
-export const settleAddress = (meterId: string, periodId: string) => `/meter/${meterId}/abrechnung?period=${periodId}`;
+/** Link to that step, for every place that offers it. */
+export function settleAction(period: Contract | null, contracts: Contract[], today: string) {
+  const step = period && settleStep(period, contracts, today);
+  return step && { href: `/meter/${period.meter_id}/abrechnung?period=${period.id}`, label: step === 'next' ? 'Neues Jahr starten' : 'Abrechnung eintragen' };
+}
 
-/** The last day the bill covers, or a year from the start while that is open. Empty: still ahead. */
-export function initialLastDay(period: Contract, today: string) {
-  if (period.period_end) return inclusiveEnd(period);
-  const { end } = estimateWindow(period, period.period_start);
-  return end <= today ? shiftDate(end, -1) : '';
-}
+/** The last day the bill covers, or a year from the start while that is open. */
+export const initialLastDay = (period: Contract) => shiftDate(estimateWindow(period, period.period_start).end, -1);
 
 /** What Parity calculates for the year once the closing reading is known. */
 export function settledForecast(meter: Meter, period: Contract, end: string, readings: Reading[], rates: Rate[], today: string, closing: number | null) {
   const known = closing === null ? readings : [...readings, { id: 'closing', meter_id: meter.id, date: end, value: closing, created_at: '' }];
   return periodOutcome(meter, { ...period, period_end: end }, known, rates, today).balance;
 }
-
-const laterRates = (rates: Rate[], start: string) => rates.filter(rate => rate.effective_from > start).sort((a, b) => a.effective_from.localeCompare(b.effective_from));
 
 export interface NextYear {
   start: string;
@@ -56,9 +55,8 @@ function continuation(period: Contract, rates: Rate[], values: ConditionValues):
 }
 export function nextErrors(period: Contract, contracts: Contract[], rates: Rate[], values: ConditionValues, gas: boolean) {
   const errors = continuationErrors(period, contracts, rates, continuation(period, rates, values), gas);
-  const price = setupNumber(values.arbeitspreis);
-  if (price > 0 && price < 1) errors.arbeitspreis = 'Bitte in Cent angeben, nicht in Euro.';
-  return errors;
+  const inEuros = centPriceError(values.arbeitspreis);
+  return inEuros ? { ...errors, arbeitspreis: inEuros } : errors;
 }
 
 /** The new year with these values, and the whole-euro payment that evens it out
@@ -69,17 +67,15 @@ export function nextOutcome(meter: Meter, period: Contract, readings: Reading[],
     abschlag: setupNumber(values.abschlag), umrechnungsfaktor: meter.type === 'gas' ? setupNumber(values.umrechnungsfaktor) : 1 };
   const outcome = periodOutcome(meter, { ...period, id, period_start: start, period_end: end ?? undefined, settlement_amount: undefined }, readings, [first, ...later], today);
   const cost = outcome.projection?.projectedYearlyCost;
-  return { outcome, even: cost != null && !later.length ? Math.ceil(cost / 12) : null };
+  return { outcome, even: cost != null && !later.length ? roundUpEuro(cost / 12) : null };
 }
 
 export interface ResultRequest { period: Contract; /** Exclusive. */ end: string; reading: ReadingDraft | null; amount: number; date: string }
 export interface NextRequest { requestId: string; period: Contract; payload: ReturnType<typeof continuationPayload> }
 export type SaveFailure = 'changed' | 'rejected' | 'uncertain' | 'unsent' | 'storage';
 
-/** Codes after which the database has certainly kept nothing. */
-const refused = ['22023', '22008', '22P02', '23505', '42501', '28000'];
 const failure = (error: { code?: string } | null): SaveFailure =>
-  error?.code === '40001' ? 'changed' : refused.includes(error?.code ?? '') ? 'rejected' : 'uncertain';
+  error?.code === '40001' ? 'changed' : rejectedConditionCodes.includes(error?.code ?? '') ? 'rejected' : 'uncertain';
 async function signedIn(client: SupabaseClient, userId: string) {
   try {
     const { data, error } = await client.auth.getUser();
