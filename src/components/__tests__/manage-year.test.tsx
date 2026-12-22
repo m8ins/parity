@@ -99,6 +99,14 @@ describe('correcting a billing year', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
   });
+  it('loads the stored year when closed without a confirmation', async () => {
+    await open(running);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'lost' } });
+    fill('Anbieter', 'Neu'); await press('Speichern'); await screen.findByRole('alert');
+    await userEvent.keyboard('{Escape}'); await userEvent.click(screen.getAllByRole('button', { name: 'Schließen' })[0]);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
   it('sends once and stays open while saving', async () => {
     await open(running);
     let finish!: (value: unknown) => void; rpc.mockImplementation(() => new Promise(resolve => { finish = resolve; }));

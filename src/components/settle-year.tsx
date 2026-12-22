@@ -12,7 +12,7 @@ import { balanceText, euro, longDay } from '@/lib/outcome';
 import { checkReading, noCheck } from '@/lib/reading-check';
 import { loadReadingDraft, type ReadingDraft } from '@/lib/reading-request';
 import { formatReading, readingUnit } from '@/lib/readings';
-import { failures, initialLastDay, initialStart, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, startError, startIsFixed, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
+import { failures, initialLastDay, initialStart, isNewestPeriod, latestStart, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, startError, startIsFixed, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Meter, MeterData } from '@/lib/types';
 import { Balance } from './balance-chart';
@@ -183,7 +183,7 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, billed,
   const request = useRef<NextRequest | null>(null);
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
-  const fixed = startIsFixed(period), problem = startError(period, start);
+  const fixed = startIsFixed(period), problem = startError(period, start, today);
   // While the date is being typed, the rest of the page keeps to the suggested one.
   const from = problem ? firstDay : start;
   const stored = nextValues(rates, from), values: ConditionValues = { ...stored, ...edited };
@@ -204,7 +204,7 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, billed,
     event.preventDefault();
     if (inFlight.current) return;
     if (!pending) {
-      const problems = nextErrors(period, data.contracts, rates, input, gas);
+      const problems = nextErrors(period, data.contracts, rates, input, gas, today);
       setErrors(problems);
       const first = (['start', 'abschlag', ...fields.map(item => item.key)] as const).find(key => problems[key]);
       if (first) focusField(`settle-${first}`);
@@ -229,7 +229,7 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, billed,
         <p className="setup-hint">voraussichtlich bei gleichem Verbrauch</p>
       </> : <p className="setup-hint">Noch keine Prognose</p>}</div>
       <div className="setup-fields">
-        {!fixed && <FlowField id="settle-start" label="Beginn" type="date" max={period.period_end} value={start} readOnly={locked} error={errors.start}
+        {!fixed && <FlowField id="settle-start" label="Beginn" type="date" max={latestStart(period, today)} value={start} readOnly={locked} error={errors.start}
           hint={problem || start === period.period_end ? undefined : `Das bisherige Jahr endet damit am ${formatDate(shiftDate(start, -1), 'de-DE')}.`}
           onChange={event => { setStart(event.target.value); changed('start'); }} />}
         <FlowField id="settle-provider" label="Anbieter" value={provider} readOnly={locked} onChange={event => { setProvider(event.target.value); changed('provider'); }} />

@@ -19,7 +19,7 @@ const fields = ['start', 'lastDay', 'provider', 'amount', 'date'] as const;
 /** Corrects a billing year. Mounted only while the dialog is open. */
 function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDone, onLeave }: {
   period: Contract; contracts: Contract[]; rates: Rate[]; today: string; leaveGuard: RefObject<LeaveGuard | null>;
-  /** After each write; a later one can still fail. */ onSaved: (period: Contract) => void; /** Everything is stored: closes the dialog. */ onDone: () => void; /** Closes the dialog without saving. */ onLeave: () => void;
+  /** After each write; a later one can still fail. */ onSaved: (period: Contract) => void; /** Closes the dialog and loads what is stored. */ onDone: () => void; /** Closes the dialog without saving. */ onLeave: () => void;
 }) {
   // What is stored. A save takes several writes, so it can move on although a later one failed.
   const [stored, setStored] = useState(period);
@@ -72,7 +72,7 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDo
       </DialogHeader>
       <div className="form-actions setup-actions">
         <Button variant="outline" onClick={() => setAsking(null)}>Weiter bearbeiten</Button>
-        <Button onClick={() => { if (asking === 'start') router.push(startYearHref(stored)); else onLeave(); }}>{pending ? 'Schließen' : 'Verwerfen'}</Button>
+        <Button onClick={() => { if (asking === 'start') router.push(startYearHref(stored)); else if (pending && navigator.onLine) onDone(); else onLeave(); }}>{pending ? 'Schließen' : 'Verwerfen'}</Button>
       </div>
     </> : <>
       <DialogHeader>
@@ -81,8 +81,8 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDo
       </DialogHeader>
       <form className="setup-fields" onSubmit={submit} noValidate aria-busy={busy}>
         <div className="rate-fields">
-          {field('start', 'Beginn', { type: 'date' })}
-          {field('lastDay', 'Letzter Tag', { type: 'date', min: values.start, hint: values.lastDay || settled ? undefined : 'Noch offen' })}
+          {field('start', 'Beginn', { type: 'date', max: '9999-12-31' })}
+          {field('lastDay', 'Letzter Tag', { type: 'date', min: values.start, max: '9999-12-31', hint: values.lastDay || settled ? undefined : 'Noch offen' })}
         </div>
         {field('provider', 'Anbieter')}
         {settled && <>

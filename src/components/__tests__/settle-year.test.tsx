@@ -216,6 +216,14 @@ describe('starting a year before the bill', () => {
     }
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('catches a mistyped year while the current one is open', async () => {
+    early('electricity', period => { period.period_end = undefined; });
+    for (const day of ['2062-12-01', '9999-12-31']) {
+      fill('Beginn', day); await press('Jahr starten');
+      expect(screen.getByText(/Bitte spätestens den 16. Nov. 2027 eingeben/)).toBeVisible();
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it('keeps the start of a settled year fixed', () => {
     early('ended-settled');
     expect(screen.queryByLabelText('Beginn')).toBeNull();

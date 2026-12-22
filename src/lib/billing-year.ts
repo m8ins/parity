@@ -60,36 +60,37 @@ export const yearValues = (period: Contract): YearValues => {
     kind: sum == null ? '' : sum < 0 ? 'due' : 'refund', amount: sum == null ? '' : formatReading(Math.abs(sum)), date: period.settlement_date ?? '' };
 };
 
-/** Only what differs from the stored year, so an untouched value is never written. */
+/** Only what differs from the stored year, so an untouched value is never written.
+ * Runs while typing: an invalid day passes through as typed until `yearErrors` names it. */
 export function yearTarget(period: Contract, values: YearValues): Partial<YearState> {
   const stored = yearValues(period), target: Partial<YearState> = {};
   if (values.start !== stored.start) target.starts_on = values.start;
-  if (values.lastDay !== stored.lastDay) target.ends_before = exclusiveEnd(values.lastDay);
+  if (values.lastDay !== stored.lastDay) target.ends_before = validDate(values.lastDay) ? exclusiveEnd(values.lastDay) : values.lastDay || null;
   if (values.provider.trim() !== stored.provider.trim()) target.provider = values.provider.trim() || null;
   if (values.kind !== stored.kind || values.amount !== stored.amount) target.settlement_amount = setupNumber(values.amount) * (values.kind === 'due' ? -1 : 1);
   if (values.date !== stored.date) target.settlement_date = values.date;
   return target;
 }
 
+/** Checks what is about to be written. Gaps in older data must not block other corrections. */
 export function yearErrors(period: Contract, contracts: Contract[], rates: Rate[], values: YearValues, today: string) {
   const errors: Partial<Record<keyof YearValues, string>> = {};
   const day = (date: string) => formatDate(date, 'de-DE');
   const others = contracts.filter(other => other.id !== period.id);
   const before = others.filter(other => other.period_start < period.period_start && other.period_end).map(other => other.period_end!).sort().at(-1);
   const after = others.filter(other => other.period_start > period.period_start).map(other => other.period_start).sort()[0];
-  if (!validDate(values.start)) errors.start = 'Bitte einen gültigen Tag eingeben.';
-  else if (values.start !== period.period_start) {
+  const target = yearTarget(period, values), settled = period.settlement_amount != null;
+  const moved = target.starts_on !== undefined, ended = target.ends_before !== undefined, billed = target.settlement_amount !== undefined || target.settlement_date !== undefined;
+  if (moved) {
     const priced = rates.map(rate => rate.effective_from).sort()[0];
-    if (values.start > period.period_start && priced && priced < values.start) errors.start = `Preise und Abschlag gelten schon ab ${day(priced)}. Später kann das Jahr nicht beginnen.`;
+    if (!validDate(values.start)) errors.start = 'Bitte einen gültigen Tag eingeben.';
+    else if (values.start > period.period_start && priced && priced < values.start) errors.start = `Preise und Abschlag gelten schon ab ${day(priced)}. Später kann das Jahr nicht beginnen.`;
     else if (before && values.start < before) errors.start = `Das Jahr davor geht bis ${day(shiftDate(before, -1))}.`;
   }
-  if (!validPeriodEnd(values.lastDay, values.start)) errors.lastDay = 'Bitte einen Tag nach dem Beginn eingeben.';
-  else if (!values.lastDay && period.settlement_amount != null) errors.lastDay = 'Ein abgerechnetes Jahr braucht einen letzten Tag.';
-  else if (after && !values.lastDay) errors.lastDay = `Das nächste Jahr beginnt am ${day(after)}.`;
-  else if (after && values.lastDay >= after) errors.lastDay = `Das nächste Jahr beginnt schon am ${day(after)}.`;
-  if (period.settlement_amount != null) {
-    if (!Number.isFinite(setupNumber(values.amount))) errors.amount = values.amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
-    if (!validDate(values.date) || values.date < values.start || values.date > today) errors.date = 'Bitte einen Tag zwischen Beginn und heute eingeben.';
-  }
+  if ((moved || ended) && !validPeriodEnd(values.lastDay, values.start)) errors.lastDay = 'Bitte einen Tag nach dem Beginn eingeben.';
+  else if ((ended || billed) && settled && !values.lastDay) errors.lastDay = 'Ein abgerechnetes Jahr braucht einen letzten Tag.';
+  else if (ended && after && (!values.lastDay || values.lastDay >= after)) errors.lastDay = `Das nächste Jahr beginnt schon am ${day(after)}.`;
+  if (billed && !Number.isFinite(setupNumber(values.amount))) errors.amount = values.amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
+  if ((billed || (moved && values.date)) && (!validDate(values.date) || values.date < values.start || values.date > today)) errors.date = 'Bitte einen Tag zwischen Beginn und heute eingeben.';
   return errors;
 }

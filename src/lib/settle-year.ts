@@ -53,9 +53,12 @@ export function initialStart(period: Contract, today: string) {
   const { start } = estimateWindow(period, today);
   return start > period.period_start ? start : today;
 }
-export function startError(period: Contract, start: string) {
+/** The latest start: directly after a known end, otherwise a year from now, which catches a mistyped year. */
+export const latestStart = (period: Contract, today: string) => period.period_end ?? shiftDate(today, 365);
+export function startError(period: Contract, start: string, today: string) {
   if (!validDate(start) || start <= period.period_start) return `Bitte einen Tag nach dem ${formatDate(period.period_start, 'de-DE')} eingeben.`;
-  if (period.period_end && start > period.period_end) return `Das neue Jahr schließt direkt an, also spätestens am ${formatDate(period.period_end, 'de-DE')}.`;
+  const latest = latestStart(period, today);
+  if (start > latest) return `Bitte spätestens den ${formatDate(latest, 'de-DE')} eingeben.${period.period_end ? ' Das neue Jahr schließt direkt an.' : ''}`;
 }
 export function nextYear(period: Contract, rates: Rate[], start: string): NextYear {
   const later = laterRates(rates, start);
@@ -69,8 +72,8 @@ function continuation(period: Contract, rates: Rate[], { start, provider, values
   // The form names the new end of the previous year and the changes that move along.
   return { start, end: end ? shiftDate(end, -1) : '', provider, values, confirmBoundary: start !== period.period_end || later.length > 0 };
 }
-export function nextErrors(period: Contract, contracts: Contract[], rates: Rate[], input: NextInput, gas: boolean): ReturnType<typeof continuationErrors> {
-  const start = startError(period, input.start);
+export function nextErrors(period: Contract, contracts: Contract[], rates: Rate[], input: NextInput, gas: boolean, today: string): ReturnType<typeof continuationErrors> {
+  const start = startError(period, input.start, today);
   if (start) return { start };
   const errors = continuationErrors(period, contracts, rates, continuation(period, rates, input), gas);
   const inEuros = centPriceError(input.values.arbeitspreis);

@@ -25,6 +25,14 @@ describe('billing year', () => {
     expect(errors({ date: '2026-03-02' }).date).toBeTruthy();
     expect(errors({ amount: '1x' }).amount).toContain('Nur Ziffern');
   });
+  it('takes any typed day without failing and lets untouched gaps be', () => {
+    expect(yearTarget(period, { ...yearValues(period), lastDay: '20261-01-01' })).toEqual({ ends_before: '20261-01-01' });
+    expect(errors({ lastDay: '20261-01-01' }).lastDay).toBeTruthy();
+    const gaps = { ...period, period_end: undefined, settlement_date: undefined };
+    const check = (change: object) => yearErrors(gaps, [gaps], [rate], { ...yearValues(gaps), ...change }, '2026-03-01');
+    expect(check({ provider: 'Neu' })).toEqual({});
+    expect(Object.keys(check({ amount: '20' }))).toEqual(['lastDay', 'date']);
+  });
   it.each<[string, Partial<YearState>, string[]]>([
     ['earlier', { starts_on: '2024-12-01', ends_before: '2024-12-20', settlement_date: '2024-12-15' }, ['save_billing_period_details', 'set_billing_period_end', 'save_billing_settlement']],
     ['later', { starts_on: '2026-02-10', ends_before: '2027-01-01', settlement_date: '2026-02-20' }, ['set_billing_period_end', 'save_billing_settlement', 'save_billing_period_details']],
