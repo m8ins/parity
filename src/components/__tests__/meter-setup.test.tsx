@@ -5,9 +5,10 @@ import { MeterSetup } from '../meter-setup';
 import { localToday } from '@/lib/meter-setup';
 import { shiftDate } from '@/lib/billing-period';
 
-const rpc = vi.fn(), push = vi.fn(), replace = vi.fn(), refresh = vi.fn();
+const signedIn = { data: { user: { id: 'u1' } }, error: null };
+const getUser = vi.fn(), rpc = vi.fn(), push = vi.fn(), replace = vi.fn(), refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace, refresh }) }));
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) } }) }));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { getUser } }) }));
 
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -26,6 +27,7 @@ beforeEach(() => {
   sessionStorage.clear(); vi.clearAllMocks();
   window.history.replaceState(null, '');
   vi.stubGlobal('scrollTo', vi.fn());
+  getUser.mockResolvedValue(signedIn);
   rpc.mockImplementation(async (name: string) => ({ data: name === 'setup_meter' ? 'm1' : { id: 'r1' }, error: null }));
 });
 
@@ -78,6 +80,22 @@ describe('MeterSetup', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Noch einmal speichern' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(setups()[1]).toEqual(setups()[0]);
+  });
+  it('keeps unsent input for after signing in again, editable until it is discarded', async () => {
+    getUser.mockResolvedValueOnce({ data: { user: null }, error: new Error('expired') });
+    const first = render(<MeterSetup userId="u1" />);
+    toSummary(); click('Speichern');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nicht gesendet');
+    expect(rpc).not.toHaveBeenCalled();
+    first.unmount();
+    const second = render(<MeterSetup userId="u1" />);
+    click('Abrechnungsjahr');
+    expect(await screen.findByLabelText('Zählerstand heute')).toHaveValue('23.880');
+    fireEvent.click(screen.getByRole('link', { name: 'Abbrechen' }));
+    click('Verwerfen');
+    second.unmount();
+    render(<MeterSetup userId="u1" />);
+    expect(screen.getByText('1 von 3')).toBeVisible();
   });
   it('lets rejected input be corrected and sends it as a new request', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '22023' } });

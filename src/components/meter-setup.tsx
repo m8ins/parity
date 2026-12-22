@@ -5,7 +5,7 @@ import { ChevronLeft, Flame, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { initialSetupValues, loadSetupDraft, localToday, sendSetup, setupDraft, setupOutcome, setupSteps, typeName, validateSetup, type SetupDraft, type SetupErrors, type SetupField } from '@/lib/meter-setup';
+import { forgetSetupDraft, initialSetupValues, loadSetupDraft, localToday, sendSetup, setupDraft, setupOutcome, setupSteps, typeName, validateSetup, type SetupDraft, type SetupErrors, type SetupField } from '@/lib/meter-setup';
 import { longDay } from '@/lib/outcome';
 import { readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
@@ -26,7 +26,7 @@ const SUMMARY = steps.length;
 const failures = {
   rejected: 'Die Angaben wurden abgelehnt. Prüfe sie und speichere noch einmal.',
   uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es entsteht kein zweiter Zähler. Klappt es nicht, prüfe deine Verbindung.',
-  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.',
+  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an. Deine Angaben bleiben in diesem Tab erhalten.',
   storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
 };
 
@@ -62,13 +62,16 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   const untouched = { ...initialSetupValues(), type: values.type, name: typeName[values.type] };
   const dirty = savedWithoutReading === null && (step > 0 || (Object.keys(untouched) as SetupField[]).some(key => values[key] !== untouched[key]));
 
-  // Session storage exists only in the browser: restore an unconfirmed request after mounting.
+  // Session storage exists only in the browser: restore an earlier request after mounting.
   useEffect(() => {
     const stored = loadSetupDraft(userId);
     if (!stored) return;
-    draft.current = stored;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setValues(stored.values); setToday(stored.today); setStep(SUMMARY); setFailure('uncertain');
+    setValues(stored.values); setStep(SUMMARY);
+    // Nothing was sent: the input stays editable and goes out as a new request.
+    if (stored.unsent) return;
+    draft.current = stored;
+    setToday(stored.today); setFailure('uncertain');
   }, [userId]);
 
   // The browser's back button leads to the previous step instead of losing the input.
@@ -163,7 +166,7 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
 
   const outcome = step === SUMMARY ? setupOutcome(values, today) : null;
   return <main className="parity-page flow-page" data-steps>
-    <FlowHead title="Zähler hinzufügen" back="/" busy={busy} dirty={dirty} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter einrichten'}
+    <FlowHead title="Zähler hinzufügen" back="/" busy={busy} dirty={dirty} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter einrichten'} onDiscard={() => forgetSetupDraft(userId)}
       discardText="Es wurde noch kein Zähler angelegt." pendingText="Ob dein Zähler gespeichert wurde, ist noch offen. Deine Angaben bleiben in diesem Tab erhalten. Öffne „Zähler hinzufügen“ noch einmal, um es zu prüfen." />
     <form className="setup-body" onSubmit={submit} noValidate aria-busy={busy}>
       <div>

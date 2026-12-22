@@ -7,10 +7,11 @@ import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
 /** Title and "Abbrechen" of a focused flow. Asks before input or an open request is left behind. */
-export function FlowHead({ title, back, busy, dirty, pending, stay, discardText, pendingText }: {
+export function FlowHead({ title, back, busy, dirty, pending, stay, discardText, pendingText, onDiscard }: {
   title: string; /** Where leaving leads. */ back: string; busy: boolean; dirty: boolean;
   /** A request is sent but not confirmed. It survives leaving. */ pending: boolean;
   stay: string; discardText: string; pendingText: string;
+  /** Clears stored input when someone discards it. */ onDiscard?: () => void;
 }) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
@@ -25,7 +26,7 @@ export function FlowHead({ title, back, busy, dirty, pending, stay, discardText,
         </DialogHeader>
         <div className="form-actions setup-actions">
           <Button variant="outline" onClick={() => setLeaving(false)}>{stay}</Button>
-          <Button onClick={() => router.push(back)}>{pending ? 'Später prüfen' : 'Verwerfen'}</Button>
+          <Button onClick={() => { if (!pending) onDiscard?.(); router.push(back); }}>{pending ? 'Später prüfen' : 'Verwerfen'}</Button>
         </div>
       </DialogContent>
     </Dialog>

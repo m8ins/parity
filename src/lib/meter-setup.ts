@@ -84,19 +84,20 @@ function setupPayload(values: SetupValues, today: string) {
 /** One exact request. Repeating it, even on a later day, never creates a second meter. */
 export interface SetupDraft {
   values: SetupValues; today: string; requestId: string; readingRequestId: string;
+  /** Known not to have reached the server: kept only so the input survives signing in again. */ unsent?: boolean;
 }
 export const setupDraft = (values: SetupValues, today: string): SetupDraft =>
   ({ values, today, requestId: crypto.randomUUID(), readingRequestId: crypto.randomUUID() });
 
 const storageKey = (userId: string) => `parity:meter-setup:${userId}`;
-/** An unconfirmed request from an earlier attempt. */
+/** An unconfirmed or unsent request from an earlier attempt. */
 export function loadSetupDraft(userId: string): SetupDraft | null {
   try {
     const draft = JSON.parse(sessionStorage.getItem(storageKey(userId)) ?? 'null') as SetupDraft | null;
     return draft?.requestId && draft.readingRequestId && draft.today && Object.keys(validateSetup(draft.values, draft.today)).length === 0 ? draft : null;
   } catch { return null; }
 }
-function forgetSetupDraft(userId: string) {
+export function forgetSetupDraft(userId: string) {
   try { sessionStorage.removeItem(storageKey(userId)); } catch { /* the same request stays safe to repeat */ }
 }
 
@@ -110,7 +111,8 @@ export async function sendSetup(client: SupabaseClient, userId: string, draft: S
   catch { return { status: repeated ? 'uncertain' : 'storage' }; }
   const unsent = (): SetupResult => {
     if (repeated) return { status: 'uncertain' };
-    forgetSetupDraft(userId);
+    // If this fails, the stored request counts as unconfirmed, which is safe too.
+    try { sessionStorage.setItem(storageKey(userId), JSON.stringify({ ...draft, unsent: true })); } catch { /* see above */ }
     return { status: 'unsent' };
   };
   try {
