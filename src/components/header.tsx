@@ -51,7 +51,7 @@ export function Header({ hasMeters = false }: { hasMeters?: boolean }) {
     }
 
     // Focused flows bring their own title and "Abbrechen".
-    if (pathname === "/ablesen" && user) return null
+    if (["/ablesen", "/zaehler-hinzufuegen"].includes(pathname) && user) return null
 
     return (
         <header className="parity-header">

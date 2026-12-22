@@ -6,7 +6,6 @@ import { ContractDetail } from '../contract-detail';
 import { Dashboard } from '../dashboard';
 import { DeleteMeterDialog } from '../DeleteMeterDialog';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
-import type { User } from '@supabase/supabase-js';
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Verbrauchsdiagramm</div> }));
@@ -25,12 +24,11 @@ describe('Ergebnis finden und verwalten', () => {
     expect(screen.getByText('Kein Abrechnungsjahr')).toBeVisible();
     expect(screen.getByRole('link', { name: meter.name })).toHaveAttribute('href', `/meter/${meter.id}`);
   });
-  it('öffnet aus der kompakten Hinzufügen-Aktion weiterhin die geschützte Einrichtung', async () => {
-    render(<Dashboard user={{ id: meter.user_id } as User} initialMeters={[meter]} initialData={{ [meter.id]: data }} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Zähler hinzufügen' }));
-    expect(await screen.findByRole('dialog', { name: 'Zähler einrichten' })).toBeVisible();
-    expect(screen.getByLabelText('Name', { exact: true })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Weiter' })).toBeEnabled();
+  it('führt mit und ohne Zähler zur Einrichtung', () => {
+    const { rerender } = render(<Dashboard meters={[meter]} data={{ [meter.id]: data }} />);
+    expect(screen.getByRole('link', { name: 'Zähler hinzufügen' })).toHaveAttribute('href', '/zaehler-hinzufuegen');
+    rerender(<Dashboard meters={[]} data={{}} />);
+    expect(screen.getByRole('link', { name: 'Zähler hinzufügen' })).toHaveAttribute('href', '/zaehler-hinzufuegen');
   });
   it('hält Aufgabe und vollständigen langen Zählernamen im Löschdialog getrennt', () => {
     const longName = 'Strom im Keller und in der Einliegerwohnung mit einem sehr langen eindeutigen Namen';

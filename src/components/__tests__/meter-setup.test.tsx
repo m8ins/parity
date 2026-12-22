@@ -1,0 +1,113 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MeterSetup } from '../meter-setup';
+import { localToday } from '@/lib/meter-setup';
+import { shiftDate } from '@/lib/billing-period';
+
+const rpc = vi.fn(), push = vi.fn(), replace = vi.fn(), refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace, refresh }) }));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) } }) }));
+
+const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const setups = () => rpc.mock.calls.filter(call => call[0] === 'setup_meter');
+
+function toSummary() {
+  click('Weiter');
+  fill('Arbeitspreis', '34,2'); fill('Grundpreis', '12,50');
+  click('Weiter');
+  fill('Beginn', shiftDate(localToday(), -200)); fill('Abschlag', '78');
+  fill('Zählerstand zu Beginn', '22.118'); fill('Zählerstand heute', '23.880');
+  click('Prognose ansehen');
+}
+
+beforeEach(() => {
+  sessionStorage.clear(); vi.clearAllMocks();
+  window.history.replaceState(null, '');
+  vi.stubGlobal('scrollTo', vi.fn());
+  rpc.mockImplementation(async (name: string) => ({ data: name === 'setup_meter' ? 'm1' : { id: 'r1' }, error: null }));
+});
+
+describe('MeterSetup', () => {
+  it('leads through three steps to the forecast and saves once', async () => {
+    render(<MeterSetup userId="u1" />);
+    expect(screen.getByText('1 von 3')).toBeVisible();
+    toSummary();
+    expect(screen.getByText(/^(Nachzahlung|Erstattung|ausgeglichen)$/)).toBeVisible();
+    expect(rpc).not.toHaveBeenCalled();
+    const form = screen.getByRole('button', { name: 'Speichern' }).closest('form')!;
+    fireEvent.submit(form); fireEvent.submit(form);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(setups()).toHaveLength(1);
+  });
+  it('suggests the name by type until someone types their own', async () => {
+    render(<MeterSetup userId="u1" />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Gas' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Gas');
+    fill('Name', 'Heizung');
+    await userEvent.click(screen.getByRole('radio', { name: 'Strom' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Heizung');
+  });
+  it('stays on the step and focuses the first field that is missing', async () => {
+    render(<MeterSetup userId="u1" />);
+    click('Weiter'); click('Weiter');
+    await waitFor(() => expect(screen.getByLabelText('Arbeitspreis')).toHaveFocus());
+    expect(screen.getByLabelText('Arbeitspreis')).toHaveAccessibleDescription('Bitte eintragen.');
+    expect(screen.getByText('2 von 3')).toBeVisible();
+  });
+  it('goes back one step with the browser and keeps the input', async () => {
+    render(<MeterSetup userId="u1" />);
+    toSummary();
+    act(() => window.history.back());
+    expect(await screen.findByLabelText('Zählerstand heute')).toHaveValue('23.880');
+    click('Vertrag');
+    expect(await screen.findByLabelText('Arbeitspreis')).toHaveValue('34,2');
+  });
+  it('locks an unconfirmed request, restores it and repeats it unchanged', async () => {
+    rpc.mockRejectedValueOnce(new Error('lost'));
+    const { unmount } = render(<MeterSetup userId="u1" />);
+    toSummary(); click('Speichern');
+    expect(await screen.findByRole('alert')).toHaveTextContent('kein zweiter Zähler');
+    unmount();
+    render(<MeterSetup userId="u1" />);
+    expect(screen.queryByRole('button', { name: 'Abrechnungsjahr' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Noch einmal speichern' }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(setups()[1]).toEqual(setups()[0]);
+  });
+  it('lets rejected input be corrected and sends it as a new request', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '22023' } });
+    render(<MeterSetup userId="u1" />);
+    toSummary(); click('Speichern');
+    expect(await screen.findByRole('alert')).toHaveTextContent('abgelehnt');
+    expect(screen.getByRole('button', { name: 'Abrechnungsjahr' })).toBeVisible();
+    click('Speichern');
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(setups()[1][1].p_request_id).not.toBe(setups()[0][1].p_request_id);
+  });
+  it('says so when only the reading from today is missing', async () => {
+    rpc.mockImplementation(async (name: string) => name === 'setup_meter' ? { data: 'm1', error: null } : { data: null, error: { code: '08006' } });
+    render(<MeterSetup userId="u1" />);
+    toSummary(); click('Speichern');
+    expect(await screen.findByRole('link', { name: 'Stand eintragen' })).toHaveAttribute('href', '/ablesen?meter=m1');
+    expect(replace).not.toHaveBeenCalled();
+  });
+  it('asks before leaving with input, not without', () => {
+    render(<MeterSetup userId="u1" />);
+    fill('Name', 'Wohnung');
+    fireEvent.click(screen.getByRole('link', { name: 'Abbrechen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Eingaben verwerfen?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen' }));
+    expect(push).toHaveBeenCalledWith('/');
+  });
+  it('warns before saving in a preview only', () => {
+    const { unmount } = render(<MeterSetup userId="u1" isPreview />);
+    toSummary();
+    expect(screen.getByText(/Das ist eine Vorschau/)).toBeVisible();
+    unmount();
+    render(<MeterSetup userId="u1" />);
+    toSummary();
+    expect(screen.queryByText(/Das ist eine Vorschau/)).toBeNull();
+  });
+});

@@ -122,8 +122,8 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     router.push(back); router.refresh();
   }
 
-  return <main className="parity-page reading-page">
-    <div className="reading-page-head">
+  return <main className="parity-page flow-page">
+    <div className="flow-page-head">
       <h1>Ablesen</h1>
       <Link href={back} className="text-action" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); else if (dirty) { event.preventDefault(); setLeaving(true); } }}>Abbrechen</Link>
     </div>

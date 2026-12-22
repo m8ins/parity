@@ -17,7 +17,7 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Dashboard key={user.id} user={user} initialMeters={meters} initialData={data} />
+      <Dashboard meters={meters} data={data} />
     </div>
   )
 }

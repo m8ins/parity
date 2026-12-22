@@ -112,19 +112,11 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .parity-page { width: 100%; max-width: var(--sys-size-page); margin-inline: auto; padding: var(--ref-space-s-l) var(--sys-inset-page) var(--ref-space-xl-3xl); }
 .parity-page h1 { font: var(--sys-font-page-title); }
 
-/* Setup extends the shared Operate controls; no independent palette. */
-.meter-setup-dialog { max-width: 40rem; }
-.meter-setup fieldset { display: grid; gap: var(--sys-gap-field); min-width: 0; }
-.meter-setup h2, .setup-success h2 { font: var(--sys-font-section); }
+/* Labelled fields and paired actions, shared by setup and the dialogs. */
 .setup-field { display: grid; gap: var(--sys-gap-label); min-width: 0; }
 .setup-field label { font: var(--sys-font-label); }
 .setup-actions { display: flex; flex-wrap: wrap; gap: var(--sys-gap-inline); }
 .setup-actions > button { flex: 1 1 9rem; white-space: normal; height: auto; min-height: var(--sys-size-control-min); }
-.setup-summary { border-top: var(--sys-border-width) solid var(--sys-color-border-weak); padding-top: var(--sys-gap-group); overflow-wrap: anywhere; }
-.setup-summary dl { display: grid; gap: var(--sys-gap-label); }
-.setup-summary dt { font-weight: var(--ref-font-weight-medium); margin-top: var(--sys-gap-inline); }
-.setup-summary dd { font-variant-numeric: lining-nums tabular-nums; }
-@media (max-width: 359px) { .meter-setup-dialog { padding-inline: var(--sys-gap-group); } }
 
 /* Slice 3: the selected billing period is the unit of understanding. */
 .understand { min-width: 0; padding-block: var(--sys-gap-group); }
@@ -317,9 +309,11 @@ html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--
 .meter-facts dd { text-align: end; min-width: 0; }
 .meter-facts p { color: var(--sys-color-content-secondary); }
 
-/* Focused reading flow: all meters in one list, saved once. */
-.reading-page { max-width: var(--sys-size-flow); display: grid; gap: var(--sys-gap-item); padding-top: var(--sys-gap-inline); }
-.reading-page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-item); }
+/* Focused flows bring their own title and "Abbrechen" instead of the top bar. */
+.flow-page { max-width: var(--sys-size-flow); display: grid; gap: var(--sys-gap-item); padding-top: var(--sys-gap-inline); }
+.flow-page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-item); }
+
+/* All meters in one list, saved once. */
 .reading-date { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-item); }
 .reading-date label { color: var(--sys-color-content-secondary); }
 .reading-date .parity-input { width: auto; border-color: transparent; background: transparent; box-shadow: none; }
@@ -336,3 +330,24 @@ html[data-keyboard=true] .reading-figure input:focus { outline: var(--sys-focus-
 .reading-feedback { min-height: 3.4em; padding-top: var(--sys-gap-inline); }
 .reading-feedback p + p { color: var(--sys-color-content-secondary); }
 .reading-warning { color: var(--sys-color-content-negative); }
+
+/* Adding a meter: one step at a time, the forecast before saving. */
+.flow-page:has(.setup-title) h1 { font: var(--sys-font-body); letter-spacing: inherit; }
+.setup-body { display: grid; gap: var(--sys-gap-section); }
+.setup-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sys-gap-item); }
+.setup-title + .balance { margin-top: var(--sys-gap-group); }
+.setup-title h2 { min-width: 0; font: var(--sys-font-page-title); }
+.setup-title span { flex: none; color: var(--sys-color-content-secondary); font-variant-numeric: var(--sys-numeric-variant); }
+.setup-body :is(h1, h2):focus { outline: none; }
+.setup-hint { color: var(--sys-color-content-secondary); }
+.setup-fields { display: grid; gap: var(--sys-gap-field); }
+.setup-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sys-gap-group); }
+.setup-type { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: var(--sys-gap-item); min-height: 5.5rem; padding: var(--sys-gap-item); background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-control); box-shadow: var(--sys-shadow-card); cursor: pointer; }
+.setup-type:hover { border-color: var(--sys-color-border-default-hover); }
+.setup-type[data-state=checked] { border-color: var(--sys-color-content-primary); box-shadow: inset 0 0 0 1px var(--sys-color-content-primary); }
+.setup-type:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
+.setup-type svg { width: 1.25rem; height: 1.25rem; stroke-width: 1.5; }
+.setup-summary { display: grid; gap: var(--sys-gap-inline); padding-top: var(--sys-gap-item); border-top: var(--sys-border-width) solid var(--sys-color-border-default); font-variant-numeric: var(--sys-numeric-variant); }
+.setup-summary > div { display: flex; justify-content: space-between; gap: var(--sys-gap-item); }
+.setup-summary dt { color: var(--sys-color-content-secondary); }
+.setup-summary dd { min-width: 0; text-align: end; overflow-wrap: anywhere; }
