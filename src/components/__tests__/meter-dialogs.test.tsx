@@ -42,14 +42,22 @@ describe('Modale der Zählerseite', () => {
     await waitFor(() => expect(view()).toBeNull());
     expect(window.history.state).toEqual({ start: true });
   });
-  it('returns from "Abrechnungsjahr" without an extra history entry', async () => {
+  it('returns from "Abrechnungsjahr" to the same billing year', async () => {
     show(); await click('Abrechnungsjahr verwalten');
     expect(view()).toBe('manage');
     expect(screen.getByRole('heading', { name: 'Abrechnungsjahr' })).toHaveFocus();
     await click(meter.name);
-    await waitFor(() => expect(view()).toBeNull());
-    expect(window.history.state).toEqual({ start: true });
+    expect(window.location.search).toBe(`?period=${data.contracts[0].id}`);
     expect(screen.getByRole('button', { name: `${meter.name} umbenennen` })).toHaveFocus();
+  });
+  it('stays on the meter when a dialog reached with the forward button is closed', async () => {
+    show(); await click('Alle Ablesungen'); await back();
+    await act(async () => { window.history.forward(); await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(screen.getByRole('dialog', { name: 'Ablesungen' })).toBeVisible();
+    await click('Schließen');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.pathname).toBe(`/meter/${meter.id}`);
+    expect(view()).toBeNull();
   });
   it('opens an old address as a dialog, and closing it stays on the meter', async () => {
     window.history.replaceState(null, '', `/meter/${meter.id}?view=readings`);

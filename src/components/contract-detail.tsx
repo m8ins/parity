@@ -90,7 +90,8 @@ export function ContractDetail({
         window.history.pushState(null, '', href);
         return;
       }
-      fromOverview.current = view === 'overview';
+      // Reached by the browser's buttons, the entry before this one is unknown.
+      fromOverview.current = false;
       setView(next);
     };
     window.addEventListener('popstate', restore);
@@ -144,9 +145,9 @@ export function ContractDetail({
     fromOverview.current = view === 'overview';
     window.history.pushState(null, '', here(next));
   };
-  // Leaving a view takes its own step back, so no second overview piles up in the history.
-  const leaveView = () => {
-    setActionError(''); setView('overview');
+  // Closing a dialog takes its own step back, so no second overview piles up in the history.
+  const leaveDialog = () => {
+    setView('overview');
     if (fromOverview.current) window.history.back();
     else window.history.replaceState(null, '', here('overview'));
   };
@@ -175,7 +176,7 @@ export function ContractDetail({
       <header>
         {page === 'overview'
           ? <Link href="/" className="back-link"><ChevronLeft aria-hidden="true" />Übersicht</Link>
-          : <button type="button" className="back-link" onClick={leaveView}><ChevronLeft aria-hidden="true" />{meter.name}</button>}
+          : <button type="button" className="back-link" onClick={() => showView('overview')}><ChevronLeft aria-hidden="true" />{meter.name}</button>}
         {page === 'overview' ? <div className="detail-head">
           <InlineMeterName triggerRef={renameButton} meter={meter} editing={isRenaming} onEditingChange={setIsRenaming} onSaved={saved => { setMeter(saved); router.refresh(); }} />
           {!isRenaming && <DropdownMenu modal={false}>
@@ -210,7 +211,7 @@ export function ContractDetail({
         onDeleted={() => { router.push('/'); router.refresh(); }} />}
 
       {page === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} ratesByContract={ratesByContract} today={today}
-        view={view} leaveGuard={leaveGuard} onView={showView} onLeave={leaveView}
+        view={view} leaveGuard={leaveGuard} onView={showView} onLeave={leaveDialog}
         onReadingDeleted={id => { setReadings(previous => previous.filter(reading => reading.id !== id)); router.refresh(); }}
         onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }} />}
       {page === 'manage' && <div>
