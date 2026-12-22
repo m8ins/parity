@@ -35,6 +35,7 @@ describe('Verstehen', () => {
     expect(screen.getByText('Verbrauchsdiagramm').compareDocumentPosition(screen.getByText('Kosten und Abschlag')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByText('Kosten und Abschlag'));
     expect(screen.getByText(/Tatsächliche Zahlungen sind nicht erfasst/)).toBeVisible();
+    expect(screen.getByText(/^Empfohlener Abschlag ab 1\./)).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: 'Monatswerte' }));
     expect(screen.getByText(/Nur der durch Ablesungen abgedeckte Zeitraum/)).toBeVisible();
     expect(screen.queryByText('Verbrauchsdiagramm')).toBeNull();
@@ -51,7 +52,7 @@ describe('Verstehen', () => {
     expect(screen.getByText(/^Erfasste Schlussabrechnung/)).toBeInTheDocument();
     expect(screen.getAllByText(/328,00 €/).length).toBeGreaterThan(0);
     expect(screen.getByText(/1.000 m³ →/)).toHaveTextContent('10.000 kWh');
-    expect(screen.queryByText('Abschlag zur Orientierung')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Empfohlener Abschlag|Reicht voraussichtlich/)).not.toBeInTheDocument();
   });
   it('keeps observed values when costs are missing and preserves explicit zero costs', () => {
     const missing = show('missing');

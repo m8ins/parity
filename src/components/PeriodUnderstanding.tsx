@@ -101,7 +101,8 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
           <div><dt>Hinterlegte Abschläge</dt><dd>{result.currentYearlyPayment === null ? 'Nicht hinterlegt' : money(result.currentYearlyPayment)}</dd></div>
           <div><dt>Hochgerechneter Verbrauch</dt><dd>{result.projectedYearlyConsumption === null ? 'Nicht berechenbar' : `${quantity(result.projectedYearlyConsumption)} kWh`}</dd></div>
           {hasSettlement && difference != null && <div><dt>Prognose</dt><dd>{outcome(difference)}</dd></div>}
-          {!completed && result.recommendedMonthlyPayment !== null && <div><dt>Abschlag zur Orientierung</dt><dd>{money(result.recommendedMonthlyPayment)} / Monat</dd></div>}
+          {!completed && !hasSettlement && result.recommendedMonthlyPayment !== null && <div><dt>Empfohlener Abschlag ab {date(result.paymentChange!.from)}</dt><dd>{result.recommendedMonthlyPayment.toLocaleString('de-DE')} € / Monat</dd></div>}
+          {!completed && !hasSettlement && difference != null && difference >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
         </dl>
         <p className="text-sm text-muted-foreground">Für den gesamten Zeitraum gerechnet, mit den hinterlegten Abschlägen. Tatsächliche Zahlungen sind nicht erfasst.</p>
       </details>}
@@ -118,7 +119,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
         <p>Stand: {date(today)}.{result ? ` Basis: Ablesungen vom ${date(result.basisStart)} bis ${date(result.basisEnd)}.` : 'Mindestens zwei Ablesungen an verschiedenen Tagen sind nötig.'}</p>
         <p>Gemessener Verbrauch steht fest, nur die übrigen Tage werden geschätzt: nach deinem Verbrauch im Vorjahr, angepasst an den aktuellen. Fehlt das Vorjahr, gilt diese Monatsverteilung: {seasonal ? 'Saisonale' : 'Gleichmäßige'} {meter.type === 'gas' ? 'Gasverteilung' : 'Stromverteilung'}. {meter.type === 'gas' ? 'Gasstände werden mit dem jeweils gültigen Faktor von m³ in kWh umgerechnet.' : ''} Die Hochrechnung gilt für den gesamten Zeitraum.</p>
         {seasonal && <p className="numeric">Jan–Dez: {shares!.map(share => `${quantity(share * 100)} %`).join(' · ')}</p>}
-        <p>Preise und Abschläge gelten ab ihrem Gültigkeitstag. Monatsbeträge werden pro Tag mit × 12 / Kalendertage des Jahres verrechnet. Der monatliche Orientierungswert gilt für den ganzen Zeitraum, nicht nur die Restmonate.</p>
+        <p>Preise und Abschläge gelten ab ihrem Gültigkeitstag. Monatsbeträge werden pro Tag mit × 12 / Kalendertage des Jahres verrechnet. Der empfohlene Abschlag verteilt die noch offenen Kosten auf die Monate ab dem nächsten Monatsersten, auf ganze Euro aufgerundet. Der laufende Monat gilt als bezahlt.</p>
         <p>Monatswerte sind linear interpoliert. Ihre Kostensumme kann bei Preiswechseln von der saisonalen Hochrechnung abweichen. Eine erfasste Schlussabrechnung zeigt das tatsächliche Ergebnis.</p>
         {contract.period_end
           ? <p>Abrechnungszeitraum bis einschließlich {date(lastDay)}. Eine Ablesung am Folgetag zählt als Abschlussstand.</p>
