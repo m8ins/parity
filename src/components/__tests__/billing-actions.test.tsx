@@ -24,7 +24,7 @@ async function review() { await userEvent.click(screen.getByRole('button', { nam
 async function confirm() { await userEvent.click(screen.getByRole('checkbox')); await userEvent.click(screen.getByRole('button', { name: 'Zeitraum beginnen' })); }
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); sessionStorage.clear(); rpc.mockResolvedValue({ data: { ...period, settlement_amount: 0, settlement_date: '2026-11-01' }, error: null }); });
 describe('actual billing result', () => {
-  it('offers two native radio segments and a trailing currency addon', async () => {
+  it('offers a two-way segmented control and a trailing currency addon', async () => {
     settlement(); await beginSettlement();
     expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(screen.getByLabelText('Betrag')).toHaveAttribute('placeholder', '15,37');

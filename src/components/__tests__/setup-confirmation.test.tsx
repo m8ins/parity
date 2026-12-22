@@ -7,7 +7,6 @@ import { initialSetupValues } from '@/lib/meter-setup'
 
 const rpc = vi.fn()
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }))
-vi.mock('../design-panel', () => ({ DesignPanel: () => null }))
 vi.mock('../contract-card', () => ({ ContractCard: () => null }))
 
 function openSetup() {

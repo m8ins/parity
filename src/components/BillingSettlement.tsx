@@ -10,7 +10,7 @@ import { formatReading } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { SegmentedControl } from './ui/segmented-control';
 import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupText } from './ui/input-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -116,9 +116,10 @@ export function BillingSettlement({ meter, period, onSaved, onEnd }: {
         <DialogHeader><DialogTitle ref={heading} tabIndex={-1}>{discard ? uncertain ? 'Später prüfen?' : 'Eingaben verwerfen?' : success ? 'Abrechnung gespeichert' : `Abrechnung für ${meter.name}`}</DialogTitle><DialogDescription>{discard ? uncertain ? 'Die Angaben bleiben in dieser Browsersitzung zur Prüfung erhalten.' : 'Deine Änderungen wurden noch nicht gespeichert.' : `${dateLabel(snapshot.period_start)}${snapshot.period_end ? ` – ${dateLabel(inclusiveEnd(snapshot))}` : ' · Ende offen'}`}</DialogDescription></DialogHeader>
         {discard ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => setDiscard(false)}>Weiter bearbeiten</Button><Button onClick={() => setOpen(false)}>{uncertain ? 'Später prüfen' : 'Verwerfen'}</Button></div> : success ? <><p role="status">Das tatsächliche Ergebnis ist erfasst.</p><Button onClick={() => setOpen(false)}>Fertig</Button></> : !snapshot.period_end && !uncertain ? <><p>Lege zuerst den tatsächlichen letzten Abrechnungstag fest.</p><Button onClick={() => { setOpen(false); onEnd(); }}>Ende festlegen</Button></> : <form className="parity-form" onSubmit={save} noValidate>
           <fieldset disabled={busy || uncertain || conflict}>
-            <fieldset className="settlement-result"><legend>Ergebnis</legend><div className="settlement-segments">
-              {[{ value: 'refund', label: 'Erstattung', Icon: ArrowDownLeft }, { value: 'due', label: 'Nachzahlung', Icon: ArrowUpRight }].map(({ value, label, Icon }) => <label key={value} className={`settlement-segment settlement-segment-${value}`}><input type="radio" name={`${prefix}-kind`} value={value} checked={kind === value} onChange={() => setKind(value)} /><span><Icon aria-hidden="true" /><span>{label}</span></span></label>)}
-            </div></fieldset>
+            <div className="setup-field"><span id={`${prefix}-kind`}>Ergebnis</span>
+              <SegmentedControl aria-labelledby={`${prefix}-kind`} value={kind} onValueChange={setKind} disabled={busy || uncertain || conflict}
+                options={[{ value: 'due', label: 'Nachzahlung' }, { value: 'refund', label: 'Erstattung' }]} />
+            </div>
             <div className="setup-field"><label htmlFor={`${prefix}-amount`}>Betrag</label><InputGroup className="settlement-amount"><InputGroupInput id={`${prefix}-amount`} inputMode="decimal" value={amount} placeholder="15,37" aria-describedby={`${prefix}-currency`} onChange={event => setAmount(event.target.value)} /><InputGroupAddon align="inline-end"><InputGroupText id={`${prefix}-currency`}>€</InputGroupText></InputGroupAddon></InputGroup>
               {amount.trim() !== '' && setupNumber(amount) === 0 && <p className="text-sm numeric" role="status">Abrechnung ausgeglichen · 0,00 €</p>}
             </div>

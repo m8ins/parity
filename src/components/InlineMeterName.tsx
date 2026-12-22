@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Check, Flame, X, Zap } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MeterManagementError, renameMeter } from '@/lib/meter-management';
 import type { Meter } from '@/lib/types';
@@ -43,9 +43,7 @@ export function InlineMeterName({ meter, editing, onEditingChange, onSaved, trig
       setError(cause instanceof MeterManagementError ? cause.message : 'Der Name konnte nicht gespeichert werden. Bitte versuche es erneut.');
     } finally { busy.current = false; setPending(false); }
   }
-  const TypeIcon = meter.type === 'gas' ? Flame : Zap;
   return <div className="detail-name">
-    <TypeIcon className="detail-type-icon" aria-label={meter.type === 'gas' ? 'Gas' : 'Strom'} />
     <h1 aria-label={meter.name} className={editing ? 'sr-only' : undefined}>
       {editing ? meter.name : <button ref={triggerRef} className="detail-name-trigger" aria-label={`${meter.name} umbenennen`} onClick={() => { setName(meter.name); setError(''); onEditingChange(true); }}>{meter.name}</button>}
     </h1>

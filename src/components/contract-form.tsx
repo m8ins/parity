@@ -130,7 +130,7 @@ export function ContractForm({ user_id, onSuccess, onCancel, onProtectionChange 
   if (success) return <div className="parity-form setup-success" role="status">
     <h2 ref={heading} tabIndex={-1}>Dein Zähler ist eingerichtet</h2>
     <p><strong>{values.name}</strong> hat jetzt einen Abrechnungszeitraum, Konditionen und einen Anfangsstand von {values.reading_value} {values.type === 'gas' ? 'm³' : 'kWh'}.</p>
-    <p>Den nächsten Stand erfasst du in der Übersicht mit „Stand erfassen“. Für eine Prognose brauchst du mindestens zwei Ablesungen im Zeitraum.</p>
+    <p>Den nächsten Stand trägst du oben unter „Ablesen“ ein. Für eine Prognose brauchst du mindestens zwei Ablesungen im Zeitraum.</p>
     <Button onClick={onSuccess}>Zur Übersicht</Button>
   </div>
 

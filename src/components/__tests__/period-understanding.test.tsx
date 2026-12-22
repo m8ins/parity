@@ -89,16 +89,18 @@ describe('Verstehen', () => {
   it('switches periods independently of all-meter reading history and preserves management access', async () => {
     const { meter, data } = understandingFixture('gas');
     render(<ContractDetail initialMeter={meter} initialData={data} initialContractId="period-previous" asOf={UNDERSTANDING_AS_OF} />);
-    expect(screen.getByRole('heading', { name: '328,00 € Erstattung' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '328 € Erstattung' })).toBeInTheDocument();
+    expect(screen.getByText(/^abgerechnet am 12\. Feb\. 2026/)).toBeInTheDocument();
     screen.getByRole('combobox', { name: 'Abrechnungszeitraum' }).focus();
     await userEvent.keyboard(' ');
     await userEvent.keyboard('{Home}{Enter}');
-    expect(screen.queryByText(/Schlussabrechnung ·/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^abgerechnet/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Erstattung/ })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: 'Verwalten' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Abrechnungsjahr verwalten' }));
     expect(screen.getByRole('button', { name: 'Details bearbeiten' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: 'Ablesungen' }));
-    expect(screen.getByRole('heading', { name: 'Ablesungen' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: meter.name }));
+    await userEvent.click(screen.getByRole('button', { name: 'Alle Ablesungen' }));
+    expect(screen.getByRole('heading', { name: 'Ablesungen' })).toHaveFocus();
     expect(screen.queryByRole('combobox', { name: 'Abrechnungszeitraum' })).toBeNull();
     expect(screen.getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });
@@ -111,12 +113,11 @@ describe('Verstehen', () => {
     expect(screen.queryByText(/Voraussichtlich/)).toBeNull();
     expect(screen.getByText('Verbrauchsdiagramm')).toBeVisible();
   });
-  it('names the assumed current year of a long-running open period', () => {
+  it('names the assumed end of a long-running open period', () => {
     const { meter, data } = understandingFixture('electricity');
     const contract = { ...data.contracts[0], period_start: '2025-10-18', period_end: undefined };
     const rates = data.ratesByContract[contract.id].map(rate => ({ ...rate, effective_from: '2025-10-18' })).slice(0, 1);
-    render(<PeriodUnderstanding meter={meter} contract={contract} readings={data.readings} rates={rates} compact asOf="2026-12-22" />);
-    expect(screen.getByText('18. Okt. 2026 – 17. Okt. 2027 · angenommen')).toBeVisible();
-    expect(screen.getByText(/^Voraussichtlich/)).toBeVisible();
+    render(<ContractDetail initialMeter={meter} initialData={{ ...data, contracts: [contract], ratesByContract: { [contract.id]: rates } }} asOf="2026-12-22" />);
+    expect(screen.getByText(/^voraussichtlich am 17\. Oktober\. Das Ende ist angenommen/)).toBeVisible();
   });
 });

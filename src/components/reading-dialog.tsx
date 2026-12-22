@@ -5,6 +5,7 @@ import type { CSSProperties, PointerEvent } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { MeterType, Reading } from '@/lib/types';
 import { formatReading, localToday, readingSchema } from '@/lib/readings';
+import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -34,17 +35,16 @@ export function ReadingDialog({
   const [uncertain, setUncertain] = useState(false);
   const [needsReview, setNeedsReview] = useState(false);
   const [storageReadable, setStorageReadable] = useState(true);
-  const request = useRef<{ requestId: string; payload: { meter_id: string; date: string; value: number }; displayValue: string } | null>(null);
-  const storageKey = `parity:reading:${userId}:${meterId}`;
-  const initialDate = useRef(date);
-  const initialValue = useRef('');
+  const request = useRef<ReadingDraft | null>(null);
+  const [initialDate, setInitialDate] = useState(date);
+  const [initialValue, setInitialValue] = useState('');
   const dateRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLInputElement>(null);
   const suppressHandleClick = useRef(false);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const unit = meterType === 'gas' ? 'm³' : 'kWh';
   const previousValue = lastReading?.value ?? lastReadingValue;
-  const dirty = value !== initialValue.current || date !== initialDate.current;
+  const dirty = value !== initialValue || date !== initialDate;
 
   useEffect(() => {
     if (!open) return;
@@ -74,19 +74,16 @@ export function ReadingDialog({
   function changeOpen(next: boolean) {
     if (!next) return requestClose();
     const today = localToday();
-    initialDate.current = today;
+    setInitialDate(today);
     setDate(today);
-    initialValue.current = previousValue === undefined ? '' : formatReading(previousValue);
-    setValue(initialValue.current);
+    const prefill = previousValue === undefined ? '' : formatReading(previousValue);
+    setInitialValue(prefill);
+    setValue(prefill);
     setErrors({});
     request.current = null; setUncertain(false); setNeedsReview(false); setStorageReadable(true);
     try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (raw) {
-        const draft = JSON.parse(raw);
-        if (typeof draft.requestId !== 'string' || !draft.requestId || draft.payload?.meter_id !== meterId
-          || typeof draft.displayValue !== 'string' || !readingSchema.safeParse({ date: draft.payload?.date, value: draft.displayValue }).success
-          || readingSchema.parse({ date: draft.payload.date, value: draft.displayValue }).value !== draft.payload.value) throw new Error('Invalid reading request');
+      const draft = loadReadingDraft(userId, meterId);
+      if (draft) {
         request.current = draft; setDate(draft.payload.date); setValue(draft.displayValue); setUncertain(true);
         setErrors({ save: 'Eine Speicherung ist noch nicht bestätigt. Bitte mit denselben Angaben erneut speichern.' });
       }
@@ -111,7 +108,7 @@ export function ReadingDialog({
     event.preventDefault();
     if (saving.current || !storageReadable) return;
     if (needsReview) {
-      try { sessionStorage.removeItem(storageKey); }
+      try { discardReadingDraft(userId, meterId); }
       catch { setErrors({ save: 'Der alte Auftrag konnte nicht freigegeben werden. Bitte Sitzungsspeicher erlauben.' }); return; }
       request.current = null; setUncertain(false); setNeedsReview(false); setErrors({});
       return; // Explicit review first; a later save creates a deliberately new request.
@@ -124,38 +121,29 @@ export function ReadingDialog({
       return;
     }
     const draft = request.current ?? { requestId: crypto.randomUUID(), payload: { meter_id: meterId, ...result.data }, displayValue: value };
-    try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); }
-    catch { setErrors({ save: 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.' }); return; }
-    request.current = draft; setUncertain(true);
+    request.current = draft;
     saving.current = true;
     setLoading(true);
     setErrors({});
-    let saved: Reading | undefined;
-    try {
-      const client = createClient();
-      const session = await client.auth.getUser();
-      if (session.error || session.data.user?.id !== userId) throw new Error('Session does not match reading draft');
-      const { data, error } = await client.rpc('record_reading', { p_request_id: draft.requestId, p_payload: draft.payload });
-      if (error && ['22023', '22007', '22008', '22P02', '23502'].includes(error.code)) {
-        setNeedsReview(true);
-        setErrors({ save: 'Dieser Auftrag wurde abgewiesen. Prüfe die Angaben ausdrücklich neu, bevor du einen neuen Auftrag speicherst.' });
-        return;
-      }
-      if (error || !data) throw error ?? new Error('Missing reading');
-      saved = data as Reading;
-      // A failed local cleanup must never turn a confirmed commit into a new insert.
-      try { sessionStorage.removeItem(storageKey); } catch { /* same key remains safe */ }
+    const outcome = await sendReading(createClient(), userId, draft);
+    saving.current = false;
+    setLoading(false);
+    if (outcome.status === 'saved') {
       request.current = null; setUncertain(false);
-    } catch {
-      setErrors({ save: 'Der Zählerstand konnte nicht gespeichert werden. Bitte die Verbindung prüfen und erneut speichern.' });
-    } finally {
-      saving.current = false;
-      setLoading(false);
-    }
-    if (saved) {
       setOpen(false);
-      onSuccess?.(saved);
+      onSuccess?.(outcome.reading);
+      return;
     }
+    if (outcome.status === 'storage') {
+      request.current = null;
+      setErrors({ save: 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.' });
+      return;
+    }
+    setUncertain(true);
+    setNeedsReview(outcome.status === 'rejected');
+    setErrors({ save: outcome.status === 'rejected'
+      ? 'Dieser Auftrag wurde abgewiesen. Prüfe die Angaben ausdrücklich neu, bevor du einen neuen Auftrag speicherst.'
+      : 'Der Zählerstand konnte nicht gespeichert werden. Bitte die Verbindung prüfen und erneut speichern.' });
   }
 
   return (
@@ -201,7 +189,7 @@ export function ReadingDialog({
           </div>
           {errors.save && <p role="alert" className="reading-error">{errors.save}</p>}
           <div className="reading-actions">
-            <Button type="submit" className="parity-button" disabled={loading || !storageReadable}>
+            <Button type="submit" disabled={loading || !storageReadable}>
               {loading ? 'Wird gespeichert …' : needsReview ? 'Angaben neu prüfen' : errors.save ? 'Erneut speichern' : 'Zählerstand speichern'}
             </Button>
             <Button type="button" variant="ghost" disabled={loading} onClick={() => { if (!suppressHandleClick.current) requestClose(); suppressHandleClick.current = false; }}>Abbrechen</Button>

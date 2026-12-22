@@ -1,13 +1,12 @@
 "use client"
 
-import { useState, useCallback, useRef, useEffect } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
-import { Meter, Reading, MeterData } from "@/lib/types"
+import { Meter, MeterData } from "@/lib/types"
 import { loadMeterData } from "@/lib/contracts"
 import { ContractForm } from "./contract-form"
 import { ContractCard } from "./contract-card"
-import { DesignPanel } from "./design-panel"
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import type { User } from "@supabase/supabase-js"
@@ -23,14 +22,14 @@ import {
 export function Dashboard({
     user,
     initialMeters,
-    initialData
+    initialData,
+    asOf
 }: {
     user: User
     initialMeters: Meter[]
     initialData: Record<string, MeterData>
+    asOf?: string
 }) {
-    const [message, setMessage] = useState("")
-    const heading = useRef<HTMLHeadingElement>(null)
     const router = useRouter()
     const [meters, setMeters] = useState<Meter[]>(initialMeters)
     const [data, setData] = useState<Record<string, MeterData>>(initialData)
@@ -74,65 +73,26 @@ export function Dashboard({
         }
     }
 
-    const deleteMeter = (id: string) => {
-        setMeters(previous => previous.filter(meter => meter.id !== id))
-        setData(previous => { const next = { ...previous }; delete next[id]; return next })
-        setMessage('Der Zähler ist entfernt. Andere Zähler bleiben erhalten.')
-        router.refresh()
-        requestAnimationFrame(() => heading.current?.focus())
-    }
-
-    const handleReadingAdded = (meterId: string, reading: Reading) => {
-        setData(prev => {
-            const existing = prev[meterId] || { contracts: [], ratesByContract: {}, readings: [] }
-            const nextReadings = [...existing.readings, reading].sort(
-                (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-            )
-            return {
-                ...prev,
-                [meterId]: { ...existing, readings: nextReadings }
-            }
-        })
-    }
-
     return (
         <main className="parity-page">
-            <h1 ref={heading} tabIndex={-1}>Deine Zähler</h1>
+            <h1 className="sr-only">Übersicht</h1>
             {overviewLoadError && <div className="parity-form" role="alert">
                 <p>Die Übersicht konnte nicht geladen werden. Bereits gespeicherte Zähler bleiben erhalten. Lade die Übersicht erneut, bevor du einen weiteren Zähler einrichtest.</p>
                 <Button type="button" variant="outline" onClick={fetchData}>Übersicht neu laden</Button>
             </div>}
-            <p role="status">{message}</p>
-            {meters.length === 0 && !overviewLoadError && <section className="setup-empty">
-                <h2>Dein erster Zähler</h2>
-                <p>Lege einen Strom- oder Gaszähler mit Zeitraum, Konditionen und Anfangsstand an. Danach kannst du weitere Stände erfassen und deinen Verbrauch verfolgen.</p>
-                <p className="text-sm text-muted-foreground">Halte deinen Vertrag oder die letzte Abrechnung und einen abgelesenen Zählerstand bereit.</p>
-            </section>}
-            <div className={`grid grid-cols-1 gap-6 md:grid-cols-2 ${meters.length > 2 ? 'lg:grid-cols-3' : ''}`}>
-                {meters.map(meter => {
-                    const mData = data[meter.id] || { contracts: [], ratesByContract: {}, readings: [] }
-
-                    return (
-                        <ContractCard
-                            key={meter.id}
-                            meter={meter}
-                            meterData={mData}
-                            onUpdate={saved => { setMeters(previous => previous.map(item => item.id === saved.id ? saved : item)); router.refresh() }}
-                            onReadingAdded={handleReadingAdded}
-                            onDelete={deleteMeter}
-                        />
-                    )
-                })}
-
-            </div>
-            {!overviewLoadError && <div className={meters.length ? "meter-add-action" : "meter-add-empty"}>
+            {meters.length > 0 && <div className="meter-grid">
+                {meters.map(meter => <ContractCard key={meter.id} meter={meter} asOf={asOf}
+                    meterData={data[meter.id] ?? { contracts: [], ratesByContract: {}, readings: [] }} />)}
+            </div>}
+            {!overviewLoadError && <div className={meters.length ? "meter-add" : "meter-empty"}>
+                {meters.length === 0 && <div>
+                    <h2>Ersten Zähler hinzufügen</h2>
+                    <p>Nach zwei Ablesungen siehst du hier, ob dein Abschlag reicht.</p>
+                </div>}
                 <Dialog open={isFormExpanded} onOpenChange={open => open ? setIsFormExpanded(true) : closeSetup()}>
                     <DialogTrigger asChild>
-                        {meters.length === 0 ? <button type="button" className="add-meter">
-                            <Plus className="h-8 w-8" aria-hidden="true" />
-                            <strong>Zähler hinzufügen</strong>
-                            <span className="text-sm">Strom oder Gas erfassen</span>
-                        </button> : <Button type="button" variant="outline"><Plus aria-hidden="true" />Zähler hinzufügen</Button>}
+                        {meters.length === 0 ? <Button type="button">Zähler hinzufügen</Button>
+                            : <button type="button" className="back-link"><Plus aria-hidden="true" />Zähler hinzufügen</button>}
                     </DialogTrigger>
                     <DialogContent className="meter-setup-dialog" showCloseButton={!setupPending} onEscapeKeyDown={event => { event.preventDefault(); closeSetup() }} onPointerDownOutside={event => { event.preventDefault(); closeSetup() }}>
                         <DialogHeader>
@@ -146,6 +106,7 @@ export function Dashboard({
                                 onSuccess={() => {
                                     fetchData();
                                     setIsFormExpanded(false);
+                                    router.refresh();
                                 }}
                                 onCancel={closeSetup}
                             />
@@ -167,7 +128,6 @@ export function Dashboard({
                     </div>
                 </DialogContent>
             </Dialog>
-            {process.env.NODE_ENV === "development" && <DesignPanel />}
         </main>
     )
 }

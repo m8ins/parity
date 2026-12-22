@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { activeRate, periodEnd } from '@/lib/calculations';
-import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionPayload, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionStorageKey, rejectedConditionCodes, type ConditionDraft } from '@/lib/condition-request';
 import { periodIsFinished } from '@/lib/billing-period';
 import { localToday, setupNumber } from '@/lib/meter-setup';
 import { formatDate } from '@/lib/date-utils';
@@ -14,7 +15,7 @@ import { Input } from './ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './ui/input-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 
-type Draft = { requestId: string; payload: ConditionPayload; values: ConditionValues };
+type Draft = ConditionDraft;
 const conditionNumber = (value: number, unit: string) => unit.startsWith('€') ? value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatReading(value);
 const dateLabel = (date: string) => formatDate(date, 'de-DE');
 const dayBefore = (date: string) => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
@@ -50,7 +51,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const prefix = useId();
-  const storageKey = `parity:conditions:${userId}:${contract.id}`;
+  const storageKey = conditionStorageKey(userId, contract.id);
   const fields = conditionFields.filter(field => isGas || field.key !== 'umrechnungsfaktor');
   const dirty = fields.some(({ key }) => values[key] !== baseline[key]) || date !== (target?.effective_from ?? defaultDate);
   const current = activeRate(rates, periodIsFinished(contract, today) ? dayBefore(contract.period_end!) : today);
@@ -129,7 +130,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
       const result = await createClient().rpc('change_conditions', { p_request_id: draft.requestId, p_payload: draft.payload });
       if (result.error) {
         // A structured transaction rejection is known to have rolled back.
-        if (['22023', '23505', '42501', '40001', '28000', '22P02', '22008'].includes(result.error.code)) {
+        if (rejectedConditionCodes.includes(result.error.code)) {
           request.current = null; setUncertain(false); setConflict(true);
           try { sessionStorage.removeItem(storageKey); } catch { /* retrying rejected request is safe */ }
           setError(result.error.code === '40001' ? 'Die Konditionen oder der Zeitraum wurden inzwischen geändert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.' : 'Die Änderung wurde abgewiesen. Lade den aktuellen Stand und prüfe Datum, Berechtigung und Werte.');
@@ -190,7 +191,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   return <div className="conditions">
     <div className="condition-intro"><h2>{today < contract.period_start ? 'Noch nicht begonnen' : periodIsFinished(contract, today) ? 'Zum Zeitraumende' : 'Aktuell gültig'}</h2>
       {numbers(current)}
-      <Button onClick={event => begin(event)}>Konditionen ändern</Button>
+      <Button variant="outline" onClick={event => begin(event)}>Konditionen ändern</Button>
     </div>
     {duplicateDates.length > 0 && <p className="form-error" role="alert">Mehrdeutige Konditionen am {duplicateDates.map(dateLabel).join(', ')}. Die betroffenen Abschnitte werden nicht geschätzt. Prüfe die Historie und entferne den falschen Eintrag ausdrücklich.</p>}
     <details className="understand-section"><summary>Konditionshistorie ({rates.length})</summary>

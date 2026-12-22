@@ -1,8 +1,5 @@
 'use client';
 
-import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Contract, Meter, Rate, Reading } from '@/lib/types';
 import { calculateProjection, estimateWindow, readingsInPeriod, usageProfile, type ProjectionResult } from '@/lib/calculations';
@@ -31,13 +28,10 @@ function forecastHint(result: ProjectionResult | null, sampleCount: number, ambi
   return null;
 }
 
-export function PeriodUnderstanding({ meter, contract, readings, rates, compact = false, asOf, detailsHref }: {
-  meter: Meter; contract: Contract | null; readings: Reading[]; rates: Rate[]; compact?: boolean; asOf?: string; detailsHref?: string;
+export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: {
+  meter: Meter; contract: Contract | null; readings: Reading[]; rates: Rate[]; asOf?: string;
 }) {
-  const summaryLink = (children: ReactNode) => compact && detailsHref
-    ? <Link className="meter-outcome-link" href={detailsHref}><div className="meter-outcome-summary">{children}</div><ArrowRight className="meter-outcome-arrow" aria-hidden="true" /><span className="sr-only">Einschätzung ansehen</span></Link>
-    : children;
-  if (!contract) return summaryLink(<div className="forecast-empty"><p>Für die Prognose fehlt ein Abrechnungszeitraum.</p></div>);
+  if (!contract) return <p>Für die Prognose fehlt ein Abrechnungszeitraum.</p>;
   const today = asOf ?? localToday();
   const completed = periodIsFinished(contract, today);
   const { start, end } = estimateWindow(contract, today);
@@ -57,30 +51,18 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
       .map(rate => rate.effective_from).sort() : [];
   const ambiguous = rates.some((rate, index) => rates.some((other, otherIndex) => index !== otherIndex && rate.effective_from === other.effective_from));
   const hint = forecastHint(result, samples.length, ambiguous);
-  const OutcomeTitle = compact ? 'p' : 'h2';
   const lastDay = shiftDate(end, -1);
-  const period = contract.period_end || laterYear
-    ? `${date(start)} – ${date(lastDay)}${laterYear ? ' · angenommen' : ''}` : `Ab ${date(start)} · offen`;
   const { shares, seasonal } = usageProfile(meter);
   const unknownStart = result && samples.length > 1 && first.date !== start &&
     <p className="text-sm text-muted-foreground">Aus Ablesungen: Verbrauch seit {date(first.date)}. Davor unbekannt; die Hochrechnung gilt ab Zeitraumstart.</p>;
-  return <section className={`understand ${compact ? 'understand-compact' : ''}`} aria-label={compact ? undefined : 'Verbrauch und Kosten verstehen'}>
-    {compact && <p className="text-sm text-muted-foreground">{period}</p>}
-    {compact && result && <section className="meter-card-chart" aria-label="Verbrauchsverlauf">
-      <div className="understand-legend meter-chart-legend"><span>Aus Ablesungen</span><span>Hochrechnung</span></div>
-      {unknownStart}
-      <ContractChart data={result.chartData} unit="kWh" isGood compact />
-    </section>}
-    {summaryLink(<>
+  return <section className="understand" aria-label="Verbrauch und Kosten verstehen">
       {hasSettlement ? <div className={resultClass}>
-      <OutcomeTitle className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : outcome(settlement!)}</OutcomeTitle>
+      <h2 className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : outcome(settlement!)}</h2>
       <p className="text-sm text-muted-foreground">Erfasste Schlussabrechnung{contract.settlement_date ? ` · ${date(contract.settlement_date)}` : ''}</p>
     </div> : difference != null ? <div className={resultClass}>
-      <OutcomeTitle className="understand-outcome numeric">{difference === 0 ? outcome(difference) : `Voraussichtlich ${outcome(difference)}`}</OutcomeTitle>
+      <h2 className="understand-outcome numeric">{difference === 0 ? outcome(difference) : `Voraussichtlich ${outcome(difference)}`}</h2>
     </div> : null}
     {!hasSettlement && hint && <div className="understand-result understand-result-neutral"><p>{hint}</p></div>}
-    </>)}
-    {!compact && <>
       {result && <Tabs key={contract.id} defaultValue="chart" className="understand-views">
         <div className="understand-view-toolbar">
           <div className="understand-legend text-sm"><span>Aus Ablesungen</span><span>Hochrechnung</span></div>
@@ -92,7 +74,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
         <TabsContent value="chart">
           <section className="understand-chart" aria-label="Verbrauchsverlauf">
             {unknownStart}
-            <ContractChart data={result.chartData} unit="kWh" isGood />
+            <ContractChart data={result.chartData} unit="kWh" />
           </section>
         </TabsContent>
         <TabsContent value="monthly">
@@ -135,6 +117,5 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
             {' '}Das ist kein eingetragenes Ende; spätere Konditionen bleiben gespeichert und werden bei einer Erweiterung des Berechnungszeitraums berücksichtigt.
           </p>}
       </details>
-    </>}
   </section>;
 }

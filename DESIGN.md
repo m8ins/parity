@@ -50,7 +50,7 @@ components:
 
 # Design System: Parity
 
-> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Der Code in `src/` zeigt noch das alte Design. Was dort implementiert ist und welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
+> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Auf dem Branch `redesign` ist es umgesetzt, mit den Werten in `src/app/foundation.tokens.css`. Welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
 >
 > Visuelle Fassung: [Parity Brand Guidelines](https://claude.ai/artifact/PKta2mgQrakFfwkASDGMAc)
 
@@ -160,6 +160,5 @@ Don't:
 
 ## Offen
 
-- **Tokens:** `src/app/foundation.tokens.css` enthält noch die alten Werte. Nach der Umstellung ist wieder diese Datei die einzige Quelle für Werte.
 - **Dunkles Design:** nicht entworfen, es gilt nur Hell.
 - **Löschen und Speichererfolg:** haben noch keine eigene Farbregel.
