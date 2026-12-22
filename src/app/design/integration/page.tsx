@@ -10,13 +10,13 @@ import { readingFixture } from '@/lib/reading-fixture';
 import type { Contract, MeterData, Rate } from '@/lib/types';
 
 // Opt-in, development-only synthetic surfaces. No alternative data/save path.
-export default async function IntegrationPreview({ searchParams }: { searchParams: Promise<{ view?: string; scenario?: string; period?: string }> }) {
+export default async function IntegrationPreview({ searchParams }: { searchParams: Promise<{ view?: string; scenario?: string; period?: string; start?: string }> }) {
   if (process.env.NODE_ENV !== 'development' || process.env.PARITY_DESIGN_PREVIEW !== '1') notFound();
-  const { view, scenario, period } = await searchParams;
+  const { view, scenario, period, start } = await searchParams;
   if (view === 'setup') return <MeterSetup userId={readingFixture.user.id} isPreview />;
   if (view === 'settle') {
     const { meter, data } = understandingFixture(scenario ?? 'ended');
-    return <SettleYear userId={readingFixture.user.id} meter={meter} data={data} period={data.contracts[0]} asOf={UNDERSTANDING_AS_OF} isPreview />;
+    return <SettleYear userId={readingFixture.user.id} meter={meter} data={data} period={data.contracts[0]} asOf={UNDERSTANDING_AS_OF} startNow={start === '1'} isPreview />;
   }
   // Two or more meters at once, in the states an ordinary household shows.
   if (view === 'overview' || view === 'ablesen') {

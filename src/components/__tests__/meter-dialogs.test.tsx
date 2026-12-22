@@ -25,7 +25,7 @@ const readingDelete = () => screen.getAllByRole('button', { name: /^Ablesung vom
 beforeEach(() => { vi.clearAllMocks(); remove.mockResolvedValue({ error: null }); sessionStorage.clear(); window.history.pushState({ start: true }, '', `/meter/${meter.id}`); });
 
 describe('Modale der Zählerseite', () => {
-  it.each([['Alle Ablesungen', 'Ablesungen', 'readings'], ['Preise und Abschlag', 'Preise und Abschlag', 'rates'], ['Monatsverbrauch', 'Monatsverbrauch', 'months']])(
+  it.each([['Alle Ablesungen', 'Ablesungen', 'readings'], ['Preise und Abschlag', 'Preise und Abschlag', 'rates'], ['Monatsverbrauch', 'Monatsverbrauch', 'months'], ['Abrechnungsjahr verwalten', 'Abrechnungsjahr', 'manage']])(
     'opens "%s" over the meter and closes it with the back button', async (button, name, address) => {
       show(); await click(button);
       expect(screen.getByRole('dialog', { name })).toBeVisible();
@@ -41,14 +41,6 @@ describe('Modale der Zählerseite', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(view()).toBeNull());
     expect(window.history.state).toEqual({ start: true });
-  });
-  it('returns from "Abrechnungsjahr" to the same billing year', async () => {
-    show(); await click('Abrechnungsjahr verwalten');
-    expect(view()).toBe('manage');
-    expect(screen.getByRole('heading', { name: 'Abrechnungsjahr' })).toHaveFocus();
-    await click(meter.name);
-    expect(window.location.search).toBe(`?period=${data.contracts[0].id}`);
-    expect(screen.getByRole('button', { name: `${meter.name} umbenennen` })).toHaveFocus();
   });
   it('stays on the meter when a dialog reached with the forward button is closed', async () => {
     show(); await click('Alle Ablesungen'); await back();

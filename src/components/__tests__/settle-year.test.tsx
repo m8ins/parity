@@ -11,10 +11,10 @@ const getUser = vi.fn(), rpc = vi.fn(), push = vi.fn(), replace = vi.fn(), refre
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace, refresh }) }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { getUser } }) }));
 
-const show = (scenario: string, change: (period: Contract) => void = () => {}) => {
+const show = (scenario: string, change: (period: Contract) => void = () => {}, startNow = false) => {
   const { meter, data } = understandingFixture(scenario);
   change(data.contracts[0]);
-  render(<SettleYear userId="u1" meter={meter} data={data} period={data.contracts[0]} asOf={UNDERSTANDING_AS_OF} />);
+  render(<SettleYear userId="u1" meter={meter} data={data} period={data.contracts[0]} startNow={startNow} asOf={UNDERSTANDING_AS_OF} />);
   return { meter, data, period: data.contracts[0] };
 };
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -184,6 +184,42 @@ describe('starting the new year', () => {
     await press('Noch einmal speichern');
     await waitFor(() => expect(replace).toHaveBeenCalled());
     expect(calls('continue_billing_period')[1]).toEqual(calls('continue_billing_period')[0]);
+  });
+});
+
+describe('starting a year before the bill', () => {
+  const early = (scenario: string, change?: (period: Contract) => void) => show(scenario, change, true);
+  it('follows the ended year directly and leaves its bill open', async () => {
+    const { period } = early('ended');
+    database(period);
+    expect(screen.queryByText('2 von 2')).toBeNull();
+    expect(screen.getByLabelText('Beginn')).toHaveValue('2026-11-01');
+    await press('Jahr starten');
+    await waitFor(() => expect(names()).toEqual(['continue_billing_period']));
+    expect(calls('continue_billing_period')[0].p_payload).toMatchObject({ period_start: '2026-11-01', period_end: '2027-11-01', confirm_boundary: false });
+  });
+  it('changes the provider in the middle of a year and ends the old one', async () => {
+    const { period } = early('electricity');
+    database(period);
+    fill('Beginn', '2026-12-01'); fill('Anbieter', 'Neuer Anbieter'); fill('Arbeitspreis', '28,5');
+    expect(screen.getByText('Das bisherige Jahr endet damit am 30. Nov. 2026.')).toBeVisible();
+    expect(screen.getByLabelText('Abschlag ab Dezember')).toBeVisible();
+    await press('Jahr starten');
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    expect(calls('continue_billing_period')[0].p_payload).toMatchObject({ period_start: '2026-12-01', period_end: '2027-12-01', provider: 'Neuer Anbieter', arbeitspreis: 28.5, confirm_boundary: true });
+  });
+  it('refuses a start outside the year it ends', async () => {
+    const { period } = early('electricity');
+    for (const day of ['', period.period_start, '2030-01-01']) {
+      fill('Beginn', day); await press('Jahr starten');
+      expect(screen.getByLabelText('Beginn')).toHaveAttribute('aria-invalid', 'true');
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('keeps the start of a settled year fixed', () => {
+    early('ended-settled');
+    expect(screen.queryByLabelText('Beginn')).toBeNull();
+    expect(screen.getByLabelText('Anbieter')).toHaveValue('Stadtwerke Beispiel');
   });
 });
 

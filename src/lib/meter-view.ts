@@ -1,5 +1,5 @@
 const views = ['overview', 'manage', 'rates', 'readings', 'months'] as const;
-/** "manage" is a page of its own; "rates", "readings" and "months" are dialogs on the overview. */
+/** Everything but the overview is a dialog on it. */
 export type MeterView = typeof views[number];
 /** Reads ?view= of the meter page; anything unknown opens the overview. */
 export const meterView = (value: string | null | undefined): MeterView => views.find(view => view === value) ?? 'overview';

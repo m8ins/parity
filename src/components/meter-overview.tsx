@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState, type RefObject } from 'react';
 import { Balance, BalanceChart } from './balance-chart';
 import { RatesDialog } from './history-lists';
+import { ManageYearDialog } from './manage-year';
 import { MonthlyUsageDialog, Usage } from './monthly-usage';
 import { PaymentTrial } from './payment-trial';
 import { ReadingsDialog } from './readings-dialog';
@@ -31,10 +32,10 @@ function basisText(basis: ProjectionResult['basis'], seasonal: boolean) {
   return `Gerechnet mit deinem bisherigen Verbrauch${seasonal ? ' und dem üblichen Jahresverlauf' : ''}.`;
 }
 
-export function MeterOverview({ meter, contract, contracts, readings, rates, ratesByContract, today, view, leaveGuard, onView, onLeave, onRates, onReadingDeleted }: {
+export function MeterOverview({ meter, contract, contracts, readings, rates, ratesByContract, today, view, leaveGuard, onView, onLeave, onRates, onPeriod, onReadingDeleted }: {
   meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Rate[]; ratesByContract: Record<string, Rate[]>; today: string;
   view: MeterView; leaveGuard: RefObject<LeaveGuard | null>; onView: (view: MeterView) => void; /** Closes the open dialog without asking its guard. */ onLeave: () => void;
-  onRates: (rates: Rate[]) => void; onReadingDeleted: (id: string) => void;
+  onRates: (rates: Rate[]) => void; onPeriod: (period: Contract, complete: boolean) => void; onReadingDeleted: (id: string) => void;
 }) {
   const [trial, setTrial] = useState<number | null>(null);
   const [priceEdits, setPriceEdits] = useState(0);
@@ -110,7 +111,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
           return <div key={item.id}><dt>{settledYear(item)}</dt><dd>{sum} {word}</dd></div>;
         })}</dl> : <p>Noch keine</p>}
         {action && openEnd && <Link className="text-action" href={action.href}>{action.label}</Link>}
-        <button type="button" className="text-action" onClick={() => onView('manage')}>Abrechnungsjahr verwalten</button>
+        {contract && <ManageYearDialog period={contract} contracts={contracts} rates={rates} today={today} leaveGuard={leaveGuard} onSaved={onPeriod} onLeave={onLeave} {...dialog('manage')} />}
       </section>
       <section aria-label="Vertrag"><h2 className="section-title">Vertrag</h2>
         <dl>
