@@ -48,6 +48,14 @@ describe('Ablesen', () => {
     await waitFor(() => expect(field('Strom')).toHaveFocus());
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('nimmt nach Rückfrage auch den kleineren Stand eines ausgetauschten Zählers', async () => {
+    show();
+    await userEvent.type(field('Strom'), '12'); await save();
+    expect(rpc).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Stimmt so' })); await save();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(rpc.mock.calls[0][1].p_payload.value).toBe(12);
+  });
   it('wiederholt nach verlorener Antwort nur den unbestätigten Stand mit derselben Kennung', async () => {
     rpc.mockImplementationOnce(async () => { throw new Error('offline'); });
     const view = show();

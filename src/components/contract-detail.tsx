@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { inclusiveEnd } from '@/lib/billing-period';
 import { PeriodEndDialog } from './PeriodEndDialog';
@@ -56,13 +56,11 @@ export function ContractDetail({
   initialMeter,
   initialData,
   initialContractId,
-  initialView = 'overview',
   asOf,
 }: {
   initialMeter: Meter | null;
   initialData: MeterData;
   initialContractId?: string;
-  initialView?: MeterView;
   asOf?: string;
 }) {
   const router = useRouter();
@@ -78,7 +76,9 @@ export function ContractDetail({
   const endButton = useRef<HTMLButtonElement>(null);
   const [ratesByContract, setRatesByContract] = useState(initialData.ratesByContract);
   useEffect(() => setRatesByContract(initialData.ratesByContract), [initialData.ratesByContract]);
-  const [view, setView] = useState<MeterView>(initialView);
+  // The address decides, also when the browser returns here from another page.
+  const searchParams = useSearchParams();
+  const [view, setView] = useState<MeterView>(() => meterView(searchParams.get('view')));
   const viewHeading = useRef<HTMLHeadingElement>(null);
   const viewChanged = useRef(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -153,6 +153,7 @@ export function ContractDetail({
     const { error } = await supabase.from('readings').delete().eq('id', rid);
     if (error) throw error;
     setReadings(readings.filter(reading => reading.id !== rid));
+    router.refresh();
   });
 
   if (!meter) return <RouteState />;

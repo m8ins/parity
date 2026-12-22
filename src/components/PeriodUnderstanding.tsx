@@ -11,8 +11,11 @@ import { localToday } from '@/lib/meter-setup';
 import { formatReading, readingUnit } from '@/lib/readings';
 import { ContractMonthlyTable } from './contract-monthly-table';
 
+function ChartUnavailable() {
+  return <p className="text-sm text-muted-foreground">Das Diagramm konnte nicht geladen werden. Die Zahlen stehen unter „Monatswerte“. Lade die Seite neu, um es noch einmal zu versuchen.</p>;
+}
 // The chart library is large and only needed once this view is open.
-const ContractChart = dynamic(() => import('./contract-chart').then(module => module.ContractChart), { ssr: false, loading: () => <div className="understand-chart-canvas" /> });
+const ContractChart = dynamic(() => import('./contract-chart').then(module => module.ContractChart).catch(() => ChartUnavailable), { ssr: false, loading: () => <div className="understand-chart-canvas" /> });
 const money = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const quantity = (value: number) => value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const date = (value: string) => formatDate(value, 'de-DE');

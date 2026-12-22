@@ -8,7 +8,7 @@ import { readingFixture } from '@/lib/reading-fixture';
 const api = vi.hoisted(() => ({ renameMeter: vi.fn(), removeMeter: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/lib/meter-management', async original => ({ ...await original<object>(), renameMeter: api.renameMeter, removeMeter: api.removeMeter }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: api.push, refresh: api.refresh }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: api.push, refresh: api.refresh }) }));
 const meter = readingFixture.initialMeters[0];
 beforeEach(() => vi.clearAllMocks());
 describe('Verwalten', () => {

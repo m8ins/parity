@@ -35,7 +35,7 @@ describe('reading check', () => {
   it('accepts usual usage and previews the forecast', () => {
     expect(check('6.840')).toMatchObject({ value: 6840, problem: null, usage: '+150 kWh, wie üblich', forecast: expect.stringMatching(/^Neue Prognose: /) });
   });
-  it.each([['6.680', 'error'], ['9.000', 'confirm'], ['abc', 'error']])('questions %s', (value, kind) => {
+  it.each([['6.680', 'confirm'], ['9.000', 'confirm'], ['abc', 'error']])('questions %s', (value, kind) => {
     expect(check(value).problem?.kind).toBe(kind);
   });
   it('measures a reading against the year it belongs to', () => {
@@ -45,6 +45,6 @@ describe('reading check', () => {
   });
   it('respects later readings and an existing reading on the same day', () => {
     expect(check('6.700', '2026-10-01').problem?.text).toMatch(/späterer Stand|späteren Stand/);
-    expect(check('6.690', '2026-11-01').problem?.kind).toBe('error');
+    expect(check('6.690', '2026-11-01').problem?.kind).toBe('confirm');
   });
 });
