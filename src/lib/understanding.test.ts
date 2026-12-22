@@ -27,7 +27,6 @@ describe('period calculations against independent arithmetic', () => {
     expect(result.projectedYearlyConsumption).toBeCloseTo(300, 8);
     expect(result.projectedYearlyCost).toBeCloseTo(90 + 120 * 30 / 365, 8);
     expect(result.currentYearlyPayment).toBeCloseTo(1200 * 30 / 365, 8);
-    expect(result.recommendedMonthlyPayment).toBeCloseTo((90 + 120 * 30 / 365) / (12 * 30 / 365), 8);
     expect(result.monthlyBreakdown.map(m => m.consumption)).toEqual([170, 130]);
     expect(result.monthlyBreakdown.reduce((s, m) => s + m.cost!, 0)).toBeCloseTo(90 + 120 * 30 / 365, 8);
   });
@@ -54,7 +53,7 @@ describe('period calculations against independent arithmetic', () => {
     expect(zero.projectedYearlyCost).toBe(0);
     expect(zero.currentYearlyPayment).toBe(0);
     expect(zero.difference).toBe(0);
-    expect(zero.recommendedMonthlyPayment).toBe(0);
+    expect(zero.recommendedMonthlyPayment).toBeNull();
   });
   it('handles twelve months of gas, a price change after March and a positive refund comparison', () => {
     const gas = { ...meter, type: 'gas' as const };

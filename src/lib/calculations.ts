@@ -7,7 +7,13 @@ export interface ProjectionResult {
   projectedYearlyCost: number | null;
   currentYearlyPayment: number | null;
   difference: number | null;
+  // Whole euros per month that would even out an expected shortfall when paid from
+  // paymentChange.from to the period's end, also in place of payments stored for
+  // later dates. null: payments suffice, or nothing can be advised.
   recommendedMonthlyPayment: number | null;
+  // When a new payment can apply, what is paid until then and the months left to
+  // pay it. null: too late in the period, or payments are unknown.
+  paymentChange: { from: string; paidBefore: number; monthsLeft: number } | null;
   observedConsumption: number;
   // Readings behind the estimate, including those before the period.
   basisStart: string;
@@ -230,6 +236,15 @@ function usageModel(meter: Meter, history: Reading[]) {
   };
 }
 
+// With less than a month left, a new monthly payment no longer takes effect.
+const MIN_DAYS_TO_ADJUST = 28;
+/** First day a changed payment can apply: the current month counts as paid. */
+function nextPaymentChange(start: string, asOf: string): string {
+  if (asOf < start) return start;
+  const [year, month] = asOf.split('-').map(Number);
+  return iso(Date.UTC(year, month, 1));
+}
+
 /** Measured usage stays fixed and only the remaining days are estimated, see
  * usageModel. Observed values interpolate linearly between readings in the period.
  * Monthly prices/payments are prorated annually by day. UTC calendar days avoid DST.
@@ -267,7 +282,9 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     if (uncertain) uncertainWeight += weight;
   }
   const projectable = uncertainWeight <= totalWeight * MAX_UNKNOWN_SHARE;
-  let consumption = 0, cost = 0, payments = 0, months = 0;
+  const adjustFrom = nextPaymentChange(period.start, asOf);
+  let consumption = 0, cost = 0, payments = 0;
+  let paidBefore = 0, monthsLeft = 0;
   let observed = 0;
   let costsKnown = true, paymentsKnown = true;
   const chartData: ChartDataPoint[] = [];
@@ -286,13 +303,16 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     const daily = usage(day).usage * factor;
     const monthlyPart = 12 / daysInYear(date);
     consumption += daily;
-    months += monthlyPart;
+    if (dateIso >= adjustFrom) monthsLeft += monthlyPart;
     const priceKnown = rate && Number.isFinite(rate.grundpreis) && rate.grundpreis >= 0 &&
       Number.isFinite(rate.arbeitspreis) && rate.arbeitspreis >= 0;
     if (priceKnown) cost += rate.grundpreis * monthlyPart + daily * rate.arbeitspreis / 100;
     else costsKnown = false;
-    if (rate && Number.isFinite(rate.abschlag) && rate.abschlag >= 0) payments += rate.abschlag * monthlyPart;
-    else paymentsKnown = false;
+    if (rate && Number.isFinite(rate.abschlag) && rate.abschlag >= 0) {
+      const paid = rate.abschlag * monthlyPart;
+      payments += paid;
+      if (dateIso < adjustFrom) paidBefore += paid;
+    } else paymentsKnown = false;
 
     const before = estimateReading(day), after = estimateReading(day + DAY);
     if (before !== null && after !== null) {
@@ -311,13 +331,19 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     if (next === end || new Date(next).getUTCDate() === 1 || samples.some(r => r.date === iso(next))) emit(next);
   }
   const costKnown = costsKnown && projectable;
-  const difference = costKnown && paymentsKnown ? payments - cost : null;
+  // Less than half a cent reads as 0,00 €, so it counts as even everywhere.
+  const balance = Math.abs(payments - cost) < 0.005 ? 0 : payments - cost;
+  const difference = costKnown && paymentsKnown ? balance : null;
+  const paymentChange = paymentsKnown && end - Date.parse(adjustFrom) >= MIN_DAYS_TO_ADJUST * DAY
+    ? { from: adjustFrom, paidBefore, monthsLeft } : null;
   return {
     projectedYearlyConsumption: projectable ? consumption : null,
     projectedYearlyCost: costKnown ? cost : null,
     currentYearlyPayment: paymentsKnown ? payments : null,
     difference,
-    recommendedMonthlyPayment: costKnown ? cost / months : null,
+    // Rounded up, so the only buffer is less than one euro per remaining month.
+    recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
+    paymentChange,
     observedConsumption: observed,
     basisStart: history[0].date, basisEnd: lastReading.date,
     chartData, monthlyBreakdown,

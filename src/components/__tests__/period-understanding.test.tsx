@@ -35,6 +35,7 @@ describe('Verstehen', () => {
     expect(screen.getByText('Verbrauchsdiagramm').compareDocumentPosition(screen.getByText('Kosten und Abschlag')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByText('Kosten und Abschlag'));
     expect(screen.getByText(/Tatsächliche Zahlungen sind nicht erfasst/)).toBeVisible();
+    expect(screen.getByText(/^Empfohlener Abschlag ab 1\./)).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: 'Monatswerte' }));
     expect(screen.getByText(/Nur der durch Ablesungen abgedeckte Zeitraum/)).toBeVisible();
     expect(screen.queryByText('Verbrauchsdiagramm')).toBeNull();
@@ -45,13 +46,26 @@ describe('Verstehen', () => {
     await userEvent.click(screen.getByText('Wie wird gerechnet?'));
     expect(screen.getByText(/Gleichmäßige Stromverteilung/)).toBeVisible();
   });
+  it('names later conditions that would end the recommended payment', () => {
+    const { meter, data } = understandingFixture('electricity');
+    const contract = { ...data.contracts[0], period_start: '2026-01-01', period_end: '2027-01-01' };
+    const [first] = data.ratesByContract[data.contracts[0].id];
+    const rate = { ...first, effective_from: '2026-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 80 };
+    const readings = [['2026-01-01', 1000], ['2026-06-15', 2650]].map(([date, value]) =>
+      ({ ...data.readings[0], id: String(date), date: String(date), value: Number(value) }));
+    const view = (rates: typeof rate[]) => <PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={rates} asOf="2026-06-15" />;
+    const { rerender } = render(view([rate]));
+    expect(screen.queryByText(/Trage ihn auch/)).not.toBeInTheDocument();
+    rerender(view([rate, { ...rate, id: 'later', effective_from: '2026-11-01', abschlag: 110 }]));
+    expect(screen.getByText(/Trage ihn auch bei den Konditionen ab 1. Nov. 2026 ein/)).toBeInTheDocument();
+  });
   it('distinguishes recorded refunds from retrospective gas estimates and keeps cubic meter observations', () => {
     show('gas', 1);
     expect(screen.getByRole('heading', { name: '328,00 € Erstattung' })).toBeInTheDocument();
     expect(screen.getByText(/^Erfasste Schlussabrechnung/)).toBeInTheDocument();
     expect(screen.getAllByText(/328,00 €/).length).toBeGreaterThan(0);
     expect(screen.getByText(/1.000 m³ →/)).toHaveTextContent('10.000 kWh');
-    expect(screen.queryByText('Abschlag zur Orientierung')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Empfohlener Abschlag|Reicht voraussichtlich/)).not.toBeInTheDocument();
   });
   it('keeps observed values when costs are missing and preserves explicit zero costs', () => {
     const missing = show('missing');
