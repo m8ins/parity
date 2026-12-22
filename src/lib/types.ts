@@ -34,6 +34,15 @@ export interface Rate {
   created_at: string;
 }
 
+/** What applies from one day on. null = unknown. Every Rate satisfies it. */
+export interface Conditions {
+  effective_from: string;
+  grundpreis: number | null;
+  arbeitspreis: number | null;
+  abschlag: number | null;
+  umrechnungsfaktor: number | null;
+}
+
 export interface Reading {
   id: string;
   meter_id: string;

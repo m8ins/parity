@@ -1,4 +1,4 @@
-import { Meter, Contract, Rate, Reading, GAS_WEIGHTS } from './types';
+import { Meter, Contract, Conditions, Reading, GAS_WEIGHTS } from './types';
 
 export interface ProjectionResult {
   // Historical names retained for callers. All totals cover the billing PERIOD.
@@ -61,7 +61,7 @@ export function readingsInPeriod(contract: Contract, readings: Reading[], asOf: 
   const { start, end } = estimateWindow(contract, asOf);
   return distinctReadings(readings.filter(r => r.date >= start && r.date <= end && r.date <= asOf));
 }
-export function activeRate(rates: Rate[], date: string): Rate | undefined {
+export function activeRate<T extends { effective_from: string }>(rates: T[], date: string): T | undefined {
   const applicable = rates.filter(r => r.effective_from <= date);
   const latest = applicable.reduce<string | undefined>((last, r) => !last || r.effective_from > last ? r.effective_from : last, undefined);
   const matches = applicable.filter(r => r.effective_from === latest);
@@ -69,6 +69,7 @@ export function activeRate(rates: Rate[], date: string): Rate | undefined {
   // conditions rather than changing costs with an incidental database ordering.
   return matches.length === 1 ? matches[0] : undefined;
 }
+const knownAmount = (value: number | null | undefined): value is number => value != null && Number.isFinite(value) && value >= 0;
 function daysInYear(date: Date) {
   const year = date.getUTCFullYear();
   return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
@@ -253,7 +254,7 @@ function nextPaymentChange(start: string, asOf: string): string {
  * End is exclusive for charges, inclusive ONLY for the closing meter reading.
  * No rates are backdated and missing money values remain null.
  * Only readings known at `asOf` count; it also selects the year of an open period. */
-export function calculateProjection(meter: Meter, contract: Contract, readings: Reading[], rates: Rate[], asOf: string): ProjectionResult | null {
+export function calculateProjection(meter: Meter, contract: Contract, readings: Reading[], rates: Conditions[], asOf: string): ProjectionResult | null {
   const period = estimateWindow(contract, asOf);
   const start = Date.parse(period.start), end = Date.parse(period.end);
   if (!(end > start)) return null;
@@ -306,12 +307,12 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     const monthlyPart = 12 / daysInYear(date);
     consumption += daily;
     if (dateIso >= adjustFrom) monthsLeft += monthlyPart;
-    const priceKnown = rate && Number.isFinite(rate.grundpreis) && rate.grundpreis >= 0 &&
-      Number.isFinite(rate.arbeitspreis) && rate.arbeitspreis >= 0;
-    if (priceKnown) cost += rate.grundpreis * monthlyPart + daily * rate.arbeitspreis / 100;
+    const base = rate?.grundpreis, price = rate?.arbeitspreis, payment = rate?.abschlag;
+    const priceKnown = knownAmount(base) && knownAmount(price);
+    if (priceKnown) cost += base * monthlyPart + daily * price / 100;
     else costsKnown = false;
-    if (rate && Number.isFinite(rate.abschlag) && rate.abschlag >= 0) {
-      const paid = rate.abschlag * monthlyPart;
+    if (knownAmount(payment)) {
+      const paid = payment * monthlyPart;
       payments += paid;
       if (dateIso < adjustFrom) paidBefore += paid;
     } else paymentsKnown = false;
@@ -327,7 +328,7 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
       bucket.end = iso(day + DAY);
       bucket.consumption += used;
       bucket.cost = priceKnown && bucket.cost !== null
-        ? bucket.cost + rate.grundpreis * monthlyPart + used * rate.arbeitspreis / 100 : null;
+        ? bucket.cost + base * monthlyPart + used * price / 100 : null;
     }
     const next = day + DAY;
     if (next === end || new Date(next).getUTCDate() === 1 || samples.some(r => r.date === iso(next))) emit(next);
