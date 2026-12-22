@@ -17,6 +17,12 @@ export function balanceWords(balance: number) {
   return { amount: euro(Math.abs(rounded)), word: rounded === 0 ? 'ausgeglichen' : rounded < 0 ? 'Nachzahlung' : 'Erstattung' };
 }
 
+/** The same in one phrase, e.g. "52 € Nachzahlung" or "ausgeglichen". */
+export function balanceText(balance: number) {
+  const { amount, word } = balanceWords(balance);
+  return word === 'ausgeglichen' ? word : `${amount} ${word}`;
+}
+
 export type PeriodState = 'none' | 'settled' | 'finished' | 'forecast' | 'open';
 export interface PeriodOutcome {
   state: PeriodState;

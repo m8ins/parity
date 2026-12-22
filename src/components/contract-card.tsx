@@ -4,6 +4,7 @@ import { balanceWords, euro, longDay, periodOutcome, price, type PeriodOutcome }
 import { activeRate } from '@/lib/calculations';
 import { costSeries } from '@/lib/payment-plan';
 import { localToday } from '@/lib/readings';
+import { settleAction } from '@/lib/settle-year';
 import type { Meter, MeterData, Rate } from '@/lib/types';
 
 function when({ state, lastDay, assumed }: PeriodOutcome) {
@@ -13,13 +14,13 @@ function when({ state, lastDay, assumed }: PeriodOutcome) {
   return `bis ${longDay(lastDay)}${assumed ? ', angenommen' : ''}`;
 }
 
-function Footer({ outcome, rates, today }: { outcome: PeriodOutcome; rates: Rate[]; today: string }) {
+function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rates: Rate[]; today: string; action: ReturnType<typeof settleAction> }) {
   const { state, plan, projection, hint } = outcome;
   if (state === 'none') return null;
   const forecast = projection?.difference != null && !hint ? balanceWords(projection.difference) : null;
-  if (state === 'finished') return <div className="meter-card-foot">
-    <span>{forecast ? `Prognose ${forecast.amount} ${forecast.word}` : 'Keine Prognose'}</span>
-    <span className="meter-card-advice">Abrechnung eintragen</span>
+  if (action && (state === 'finished' || state === 'settled')) return <div className="meter-card-foot">
+    <span>{state === 'settled' ? 'Kein laufendes Jahr' : forecast ? `Prognose ${forecast.amount} ${forecast.word}` : 'Keine Prognose'}</span>
+    <Link className="meter-card-action" href={action.href}>{action.label}</Link>
   </div>;
   const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
   if (abschlag === undefined) return null;
@@ -52,6 +53,6 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
       <div className="meter-card-axis"><BalanceAxis balance={balance!} cost={projection!.projectedYearlyCost!} /></div>
       <div className="meter-card-chart"><BalanceChart series={series} covered={projection!.currentYearlyPayment!} /></div>
     </>}
-    <Footer outcome={outcome} rates={rates} today={today} />
+    <Footer outcome={outcome} rates={rates} today={today} action={settleAction(contract, meterData.contracts, today)} />
   </section>;
 }

@@ -11,10 +11,9 @@ import { readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { MeterType } from '@/lib/types';
 import { Balance } from './balance-chart';
+import { FlowField } from './flow-field';
 import { FlowHead } from './flow-head';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './ui/input-group';
 import { useUnloadGuard } from './use-unload-guard';
 
 const steps = [
@@ -148,15 +147,8 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
 
   function field(key: Exclude<SetupField, 'type'>) {
     const { label, unit, hint } = fieldText(key, readingUnit(values.type));
-    const id = `setup-${key}`, error = errors[key];
-    const props = { id, value: values[key], autoComplete: 'off', 'aria-invalid': Boolean(error), 'aria-describedby': error || hint ? `${id}-note` : undefined,
-      onChange: (event: React.ChangeEvent<HTMLInputElement>) => change(key, event.target.value) };
-    return <div className="setup-field" key={key}>
-      <label htmlFor={id}>{label}</label>
-      {unit ? <InputGroup><InputGroupInput {...props} inputMode="decimal" /><InputGroupAddon align="inline-end"><InputGroupText>{unit}</InputGroupText></InputGroupAddon></InputGroup>
-        : <Input {...props} {...(key === 'start' && { type: 'date', max: today })} />}
-      {(error || hint) && <p className={error ? 'form-error' : 'setup-hint'} id={`${id}-note`}>{error || hint}</p>}
-    </div>;
+    return <FlowField key={key} id={`setup-${key}`} label={label} unit={unit} hint={hint} error={errors[key]} value={values[key]}
+      {...(key === 'start' && { type: 'date', max: today })} onChange={event => change(key, event.target.value)} />;
   }
 
   if (savedWithoutReading !== null) return <main className="parity-page flow-page">

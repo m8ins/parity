@@ -7,7 +7,7 @@ import type { Contract, Rate } from './types';
 export type ConditionDraft = { requestId: string; payload: ConditionPayload; values: ConditionValues };
 export const conditionStorageKey = (userId: string, contractId: string) => `parity:conditions:${userId}:${contractId}`;
 /** Structured rejections: the transaction is known to have rolled back. */
-const rejectedConditionCodes = ['22023', '23505', '42501', '40001', '28000', '22P02', '22008'];
+export const rejectedConditionCodes = ['22023', '23505', '42501', '40001', '28000', '22P02', '22008'];
 
 /** Same prices, new Abschlag from `from` on. An entry on that very day is corrected. */
 export function abschlagDraft(contract: Contract, rates: Rate[], amount: number, from: string, gas: boolean): ConditionDraft {
