@@ -126,7 +126,8 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .condition-intro h2 { font: var(--sys-font-section); }
 .condition-intro > button { justify-self: start; max-width: 100%; white-space: normal; height: auto; min-height: var(--sys-size-control-min); }
 .condition-values { display: grid; max-width: 38rem; width: 100%; }
-.condition-values > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: var(--sys-gap-inline) var(--sys-gap-group); min-width: 0; padding-block: var(--sys-gap-group); border-bottom: 1px solid var(--sys-color-border-weak); }
+.condition-values > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: var(--sys-gap-inline) var(--sys-gap-group); min-width: 0; padding-block: var(--sys-gap-group); }
+.condition-values > div + div { border-top: 1px solid var(--sys-color-border-weak); }
 .condition-values dd { overflow-wrap: anywhere; text-align: right; }
 .condition-entry { margin-top: var(--sys-gap-group); padding-block: var(--sys-gap-inline); border-top: 1px solid var(--sys-color-border-weak); }
 .condition-entry[open] > :not(summary) { margin-top: var(--sys-gap-group); }
