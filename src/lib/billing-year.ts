@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { exclusiveEnd, inclusiveEnd, shiftDate, validDate, validPeriodEnd } from './billing-period';
 import { rejectedWriteCodes } from './condition-request';
-import type { Contract } from './types';
+import { formatDate } from './date-utils';
+import { optionalNumber, setupNumber } from './meter-setup';
+import { formatReading } from './readings';
+import type { Contract, ValueEntry } from './types';
 
 /** A billing year's own data. The provider is that of the contract it begins with. */
 export interface YearState {
@@ -31,4 +35,51 @@ export async function saveYear(client: SupabaseClient, period: Contract, target:
   if (error || !data) throw error ?? new Error('Keine Speicherbestätigung');
   const { id, meter_id, supply_id } = period;
   return toContract({ id, meter_id, supply_id }, data as YearState);
+}
+
+/** The year as its form shows it. */
+export interface YearValues { start: string; /** Inclusive, empty while open. */ lastDay: string; provider: string; kind: string; amount: string; date: string; /** kWh. */ usage: string }
+export const yearValues = (period: Contract): YearValues => {
+  const sum = period.settlement_amount;
+  return { start: period.period_start, lastDay: inclusiveEnd(period), provider: period.provider ?? '',
+    kind: sum == null ? '' : sum < 0 ? 'due' : 'refund', amount: sum == null ? '' : formatReading(Math.abs(sum)), date: period.settlement_date ?? '',
+    usage: period.expected_usage == null ? '' : formatReading(period.expected_usage) };
+};
+
+/** Only what differs from the stored year, so an untouched value is never written.
+ * Runs while typing: an invalid day passes through as typed until `yearErrors` names it. */
+export function yearTarget(period: Contract, values: YearValues): Partial<YearState> {
+  const stored = yearValues(period), target: Partial<YearState> = {};
+  if (values.start !== stored.start) target.starts_on = values.start;
+  if (values.lastDay !== stored.lastDay) target.ends_before = validDate(values.lastDay) ? exclusiveEnd(values.lastDay) : values.lastDay || null;
+  if (values.provider.trim() !== stored.provider.trim()) target.provider = values.provider.trim() || null;
+  if (values.kind !== stored.kind || values.amount !== stored.amount) target.settlement_amount = setupNumber(values.amount) * (values.kind === 'due' ? -1 : 1);
+  if (values.date !== stored.date) target.settlement_date = values.date;
+  if (values.usage.trim() !== stored.usage) target.expected_usage = optionalNumber(values.usage);
+  return target;
+}
+
+/** Checks what is about to be written. Gaps in older data must not block other corrections. */
+export function yearErrors(period: Contract, contracts: Contract[], entries: ValueEntry[], values: YearValues, today: string) {
+  const errors: Partial<Record<keyof YearValues, string>> = {};
+  const day = (date: string) => formatDate(date, 'de-DE');
+  const others = contracts.filter(other => other.id !== period.id);
+  const before = others.filter(other => other.period_start < period.period_start && other.period_end).map(other => other.period_end!).sort().at(-1);
+  const after = others.filter(other => other.period_start > period.period_start).map(other => other.period_start).sort()[0];
+  const target = yearTarget(period, values), settled = period.settlement_amount != null;
+  const moved = target.starts_on !== undefined, ended = target.ends_before !== undefined, billed = target.settlement_amount !== undefined || target.settlement_date !== undefined;
+  if (moved) {
+    // What applies from the first day moves along, later changes stay where they are.
+    const change = entries.map(entry => entry.valid_from).filter(date => date > period.period_start && date <= values.start).sort()[0];
+    if (!validDate(values.start)) errors.start = 'Bitte einen gültigen Tag eingeben.';
+    else if (change) errors.start = `Ab ${day(change)} ist schon eine Änderung eingetragen. Das Jahr muss davor beginnen.`;
+    else if (before && values.start < before) errors.start = `Das Jahr davor geht bis ${day(shiftDate(before, -1))}.`;
+  }
+  if ((moved || ended) && !validPeriodEnd(values.lastDay, values.start)) errors.lastDay = 'Bitte einen Tag nach dem Beginn eingeben.';
+  else if ((ended || billed) && settled && !values.lastDay) errors.lastDay = 'Ein abgerechnetes Jahr braucht einen letzten Tag.';
+  else if (ended && after && (!values.lastDay || values.lastDay >= after)) errors.lastDay = `Das nächste Jahr beginnt schon am ${day(after)}.`;
+  if (billed && !Number.isFinite(setupNumber(values.amount))) errors.amount = values.amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
+  if ((billed || (moved && values.date)) && (!validDate(values.date) || values.date < values.start || values.date > today)) errors.date = 'Bitte einen Tag zwischen Beginn und heute eingeben.';
+  if (target.expected_usage != null && !(target.expected_usage > 0)) errors.usage = 'Bitte eine Zahl über 0 eingeben oder leer lassen.';
+  return errors;
 }

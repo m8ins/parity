@@ -65,8 +65,8 @@ describe('Zählerseite', () => {
     expect(screen.queryByText(/^abgerechnet/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Erstattung/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Abrechnungsjahr verwalten' }));
-    expect(screen.getByRole('button', { name: 'Details bearbeiten' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: meter.name }));
+    expect(screen.getByLabelText('Beginn')).toHaveValue(data.contracts[0].period_start);
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Alle Ablesungen' }));
     expect(within(screen.getByRole('dialog', { name: 'Ablesungen' })).getAllByRole('row')).toHaveLength(data.readings.length + 1);
   });

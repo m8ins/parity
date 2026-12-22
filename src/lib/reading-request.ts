@@ -26,6 +26,12 @@ export function discardReadingDraft(userId: string, meterId: string) {
   sessionStorage.removeItem(storageKey(userId, meterId));
 }
 
+/** Whether requests can be kept for a safe repeat at all. */
+export function storageAvailable() {
+  const probe = 'parity:probe';
+  try { sessionStorage.setItem(probe, probe); sessionStorage.removeItem(probe); return true; } catch { return false; }
+}
+
 export type ReadingResult = { status: 'saved' | 'rejected' | 'uncertain' | 'storage' };
 
 /** Stores the exact request first, so a lost answer can be repeated with the same

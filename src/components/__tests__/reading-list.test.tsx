@@ -47,6 +47,24 @@ describe('Ablesen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(`Prüfe zuerst ${power.name}`);
     await waitFor(() => expect(field('Strom')).toHaveFocus());
     expect(rpc).not.toHaveBeenCalled();
+    await userEvent.type(field('Strom'), '0');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('bleibt ohne Verbindung auf der Seite, statt sie neu zu laden', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { name: 'AuthRetryableFetchError' } });
+    show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nicht alles wurde gespeichert.');
+    expect(field('Strom')).toHaveValue('24.500');
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+  it('lädt nach abgelaufener Sitzung neu, damit die Anmeldung erscheint', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { name: 'AuthSessionMissingError' } });
+    show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
   it('nimmt nach Rückfrage auch den kleineren Stand eines ausgetauschten Zählers', async () => {
     show();
@@ -55,6 +73,17 @@ describe('Ablesen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Stimmt so' })); await save();
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(rpc.mock.calls[0][1].p_payload.value).toBe(12);
+  });
+  it('fragt nach einem Datumswechsel erneut, ob ein auffälliger Stand stimmt', async () => {
+    show();
+    await userEvent.type(field('Strom'), '12');
+    await userEvent.click(screen.getByRole('button', { name: 'Stimmt so' }));
+    expect(screen.queryByRole('button', { name: 'Stimmt so' })).toBeNull();
+    const yesterday = new Date(Date.parse(localToday()) - 86400000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: yesterday } });
+    expect(screen.getByRole('button', { name: 'Stimmt so' })).toBeVisible();
+    await save();
+    expect(rpc).not.toHaveBeenCalled();
   });
   it('wiederholt nach verlorener Antwort nur den unbestätigten Stand mit derselben Kennung', async () => {
     rpc.mockImplementationOnce(async () => { throw new Error('offline'); });

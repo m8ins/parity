@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isMissingSession } from '@/lib/access';
 import { noCheck, readingChecker } from '@/lib/reading-check';
 import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
 import { longDay } from '@/lib/outcome';
@@ -77,7 +78,16 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
 
   useUnloadGuard(dirty || busy);
 
-  const change = (id: string, patch: Partial<Row>) => setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
+  const change = (id: string, patch: Partial<Row>) => {
+    setMessage('');
+    setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
+  };
+
+  function changeDate(next: string) {
+    setDate(next); setMessage('');
+    // "Stimmt so" was the answer for the day shown until now.
+    setRows(previous => Object.fromEntries(Object.entries(previous).map(([id, row]) => [id, row.saved || row.failure === 'uncertain' ? row : { ...row, accepted: false }])));
+  }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -115,8 +125,15 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
       change(meter.id, { failure: result.status, accepted: false, ...(draft.payload.date !== date && { value: '' }) });
       failed ||= meter.id;
     }
+    // Without an answer, refreshing could replace the page and lose what is typed.
+    // Only an ended session needs it then: the refreshed page asks to sign in again.
+    const refresh = !drafts.current.size || await client.auth.getUser().then(({ error }) => isMissingSession(error), () => false);
     inFlight.current = false; setBusy(false);
-    if (failed) { setOpen(failed); setMessage('Nicht alles wurde gespeichert.'); router.refresh(); return; }
+    if (failed) {
+      setOpen(failed); setMessage('Nicht alles wurde gespeichert.');
+      if (refresh) router.refresh();
+      return;
+    }
     router.push(back); router.refresh();
   }
 
@@ -126,7 +143,7 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
         <label htmlFor="reading-date">Datum</label>
-        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => setDate(event.target.value)}
+        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => changeDate(event.target.value)}
           aria-invalid={!validDate.success} />
       </div>
       <Accordion type="single" collapsible value={open} onValueChange={id => { setOpen(id); requestAnimationFrame(() => inputs.current.get(id)?.focus()); }}>

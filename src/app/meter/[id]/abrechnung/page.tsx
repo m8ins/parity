@@ -6,10 +6,10 @@ import { isMissingSession, isObjectId } from '@/lib/access';
 import { loadMeterData } from '@/lib/contracts';
 import { localToday } from '@/lib/meter-setup';
 import { meterAddress } from '@/lib/meter-view';
-import { settlePeriod, settleStep } from '@/lib/settle-year';
+import { isNewestPeriod, settlePeriod, settleStep } from '@/lib/settle-year';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
-export default async function SettleYearPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ period?: string }> }) {
+export default async function SettleYearPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ period?: string; start?: string }> }) {
   const supabase = await createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError && !isMissingSession(authError)) throw authError;
@@ -20,10 +20,12 @@ export default async function SettleYearPage({ params, searchParams }: { params:
   if (error) throw error;
   if (!meter) return <RouteState />;
   const data = await loadMeterData(supabase, meter);
-  const period = settlePeriod(data, (await searchParams).period);
+  const { period: asked, start } = await searchParams;
+  const period = settlePeriod(data, asked);
   if (!period) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;
   // Already settled and followed by a new year, or not over yet.
-  if (!settleStep(period, data.contracts, localToday())) redirect(meterAddress(id, 'overview', period.id));
+  const startNow = start === '1' && isNewestPeriod(period, data.contracts);
+  if (!startNow && !settleStep(period, data.contracts, localToday())) redirect(meterAddress(id, 'overview', period.id));
   // Previews may share their database with the live app.
-  return <SettleYear key={`${user.id}:${period.id}`} userId={user.id} meter={meter} data={data} period={period} isPreview={process.env.VERCEL_ENV === 'preview'} />;
+  return <SettleYear key={`${user.id}:${period.id}`} userId={user.id} meter={meter} data={data} period={period} startNow={startNow} isPreview={process.env.VERCEL_ENV === 'preview'} />;
 }

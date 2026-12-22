@@ -9,8 +9,9 @@ export function inclusiveEnd(period: Contract) {
 export function exclusiveEnd(value: string) {
   return value ? shiftDate(value, 1) : null;
 }
+export const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 export function validPeriodEnd(value: string, start: string) {
-  return !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value && value >= start);
+  return !value || (validDate(value) && value >= start);
 }
 export function periodIsFinished(period: Contract, today: string) {
   return Boolean(period.period_end && period.period_end <= today);
