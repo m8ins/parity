@@ -353,14 +353,16 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
 const MONTH_BOUNDARY_DAYS = 3;
 /** Drops a mistyped reading beside a falling one: usage up to it or away from it is
  * far above every undisturbed interval. A replaced meter goes on at the usual rate,
- * so its readings stay, and without enough other usage nothing is judged. */
+ * so its readings stay, and without enough other usage only a correction on the
+ * same day is recognised. */
 function withoutOutliers(meter: Meter, history: Reading[]): Reading[] {
   const intervals = intervalRates(meter, history);
   const falls = (i: number) => i >= 0 && i < intervals.length && history[i + 1].value < history[i].value;
   const undisturbed = intervals.filter((_, i) => !falls(i - 1) && !falls(i) && !falls(i + 1));
   const usual = Math.max(0, ...undisturbed.map(interval => interval.rate));
-  if (!usual || undisturbed.reduce((sum, interval) => sum + interval.days, 0) < MIN_COMPARISON_DAYS) return history;
-  const implausible = (i: number) => intervals[i]?.rate > usual * METER_JUMP;
+  const comparable = usual > 0 && undisturbed.reduce((sum, interval) => sum + interval.days, 0) >= MIN_COMPARISON_DAYS;
+  const implausible = (i: number) => intervals[i]?.days === 0 ? history[i + 1].value > history[i].value
+    : comparable && intervals[i]?.rate > usual * METER_JUMP;
   return history.filter((_, i) => !(falls(i) && implausible(i - 1)) && !(falls(i - 1) && implausible(i)));
 }
 /** Usage and costs of every calendar month between readings, newest first and across

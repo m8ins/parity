@@ -44,6 +44,12 @@ describe('monthlyUsage', () => {
       expect(october.consumption).toBeCloseTo(300, 8);
     }
   });
+  it('uses the later entry when a mistyped reading was corrected on the same day', () => {
+    const readings = read([['2026-10-01', 1000], ['2026-11-01', 110], ['2026-11-01', 1100], ['2026-12-01', 1200]])
+      .map((reading, i) => ({ ...reading, created_at: `2026-12-0${i + 1}T00:00:00Z` }));
+    const list = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate('p')] }, readings, today);
+    expect(list.map(month => Math.round(month.consumption!))).toEqual([100, 100]);
+  });
   it('does not mistake a replaced meter for a typing error', () => {
     const highBefore = months([['2026-01-01', 0], ['2026-11-01', 3000], ['2026-12-01', 5], ['2027-01-01', 315]]);
     expect(highBefore.reduce((sum, month) => sum + month.consumption!, 0)).toBeCloseTo(3310, 8);
