@@ -1,7 +1,7 @@
 'use client';
 
-import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
+import { isConnectionError } from '@/lib/access';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -38,7 +38,7 @@ export function AuthScreen({ notice }: { notice?: string }) {
   // Disabling the fieldset drops focus, so put it back after each step or attempt.
   useEffect(() => {
     if (loading || !started.current) return;
-    (step === 'password' && !email ? emailInput : stepInput).current?.focus();
+    ((email && stepInput.current) || emailInput.current)?.focus();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- typing must not move focus
   }, [step, loading]);
 
@@ -63,8 +63,7 @@ export function AuthScreen({ notice }: { notice?: string }) {
         : kind === 'code'
           ? await supabase.auth.verifyOtp({ email, token: otp.trim(), type: 'email' })
           : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
-      // Supabase reports an unreachable server as a returned error, not as an exception.
-      if (authError?.name === 'AuthRetryableFetchError') throw authError;
+      if (isConnectionError(authError)) throw authError;
       if (authError) {
         setError(authError.code === 'over_email_send_rate_limit' || authError.status === 429
           ? 'Zu viele Versuche. Warte einen Moment und versuch es noch einmal.'
@@ -94,22 +93,23 @@ export function AuthScreen({ notice }: { notice?: string }) {
   return (
     <main className="auth-screen">
       <div className="auth-panel">
-        <Image src="/icon.svg" alt="Parity" width={64} height={64} unoptimized priority />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a tiny SVG has nothing to optimize */}
+        <img src="/icon.svg" alt="Parity" width={64} height={64} />
         <div className="auth-body">
           <h1>{headings[step]}</h1>
-          {step === 'done' ? <p className="auth-hint" role="status">Deine Zähler werden geladen …</p> : (
+          {step === 'done' ? <p className="text-muted-foreground" role="status">Deine Zähler werden geladen …</p> : (
             <form onSubmit={submit} aria-busy={loading}>
               <fieldset disabled={loading}>
-                {notice && step !== 'code' && <p className="auth-hint">{notice}</p>}
+                {notice && step !== 'code' && <p className="text-muted-foreground">{notice}</p>}
                 {step === 'code' ? <>
-                  <p id="code-hint" className="auth-hint">Er ist unterwegs an {email}.</p>
+                  <p id="code-hint" className="text-muted-foreground">Er ist unterwegs an {email}.</p>
                   <div className="form-field">
                     <Label htmlFor="email-code">Code aus der E-Mail</Label>
                     <Input ref={stepInput} id="email-code" type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={event => setOtp(event.target.value)} required aria-invalid={!!error} aria-describedby={description ?? 'code-hint'} />
                   </div>
                 </> : <div className="form-field">
                   <Label htmlFor="login-email">E-Mail-Adresse</Label>
-                  <Input ref={step === 'email' ? stepInput : emailInput} id="login-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required aria-describedby={description} />
+                  <Input ref={emailInput} id="login-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required aria-describedby={description} />
                 </div>}
                 {step === 'password' && <div className="form-field">
                   <Label htmlFor="login-password">Passwort</Label>
@@ -126,7 +126,7 @@ export function AuthScreen({ notice }: { notice?: string }) {
                   </>}
                 </div>
               </fieldset>
-              <p className="auth-hint" role="status">{message}</p>
+              <p className="text-muted-foreground" role="status">{message}</p>
             </form>
           )}
         </div>

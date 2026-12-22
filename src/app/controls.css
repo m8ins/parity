@@ -215,10 +215,9 @@ fieldset { min-width: 0; }
 body:has(.auth-screen) .parity-header { display: none; }
 .auth-screen { display: grid; justify-items: center; align-items: start; min-height: 100dvh; padding: var(--ref-space-3xl) var(--sys-inset-page); }
 .auth-panel { display: grid; gap: var(--sys-gap-section); width: min(100%, 22.5rem); }
-.auth-body, .auth-body fieldset { display: grid; gap: var(--sys-gap-item); }
-.auth-body { gap: var(--sys-gap-field); }
-.auth-body h1 { font: var(--sys-font-page-title); letter-spacing: var(--sys-tracking-title); }
-.auth-hint { color: var(--sys-color-content-secondary); overflow-wrap: anywhere; }
+.auth-body { display: grid; gap: var(--sys-gap-field); }
+.auth-body fieldset { display: grid; gap: var(--sys-gap-item); }
+.auth-body h1 { font: var(--sys-font-page-title); }
 .auth-alternatives { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--sys-gap-field); }
 @media(min-width:640px) { .auth-screen { align-items: center; } }
 .detail-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sys-gap-group); }

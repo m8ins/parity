@@ -18,8 +18,7 @@ const requestCode = async (user: ReturnType<typeof userEvent.setup>) => {
 describe('Bestehende Anmeldewege', () => {
   it('fordert einen Code an und bestätigt ihn mit derselben E-Mail', async () => {
     const user = userEvent.setup(); render(<AuthScreen />);
-    await user.type(screen.getByLabelText('E-Mail-Adresse'), 'demo@parity.example');
-    await user.click(screen.getByRole('button', { name: 'Code anfordern' }));
+    await requestCode(user);
     expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: 'demo@parity.example', options: { emailRedirectTo: window.location.origin } });
     await user.type(await screen.findByLabelText('Code aus der E-Mail'), '123456');
     await user.click(screen.getByRole('button', { name: 'Anmelden' }));
@@ -43,8 +42,7 @@ describe('Bestehende Anmeldewege', () => {
     let finish!: (value: { error: null }) => void;
     auth.signInWithOtp.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     const user = userEvent.setup(); render(<AuthScreen />);
-    await user.type(screen.getByLabelText('E-Mail-Adresse'), 'demo@parity.example');
-    await user.click(screen.getByRole('button', { name: 'Code anfordern' }));
+    await requestCode(user);
     expect(screen.getByLabelText('E-Mail-Adresse')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Mit Passwort anmelden' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Bitte warten …' }));
@@ -54,8 +52,7 @@ describe('Bestehende Anmeldewege', () => {
   it('zeigt bei Verbindungsfehler einen deutschen Wiederholhinweis', async () => {
     auth.signInWithOtp.mockRejectedValue(new Error('offline'));
     const user = userEvent.setup(); render(<AuthScreen />);
-    await user.type(screen.getByLabelText('E-Mail-Adresse'), 'demo@parity.example');
-    await user.click(screen.getByRole('button', { name: 'Code anfordern' }));
+    await requestCode(user);
     expect(screen.getByRole('alert')).toHaveTextContent('Keine Verbindung');
     expect(screen.getByLabelText('E-Mail-Adresse')).toHaveValue('demo@parity.example');
   });
@@ -113,8 +110,7 @@ describe('Profil', () => {
 describe('Sitzung und Formularabschluss', () => {
   it('fokussiert nach erfolgreicher Codeanforderung das Codefeld', async () => {
     const user = userEvent.setup(); render(<AuthScreen />);
-    await user.type(screen.getByLabelText('E-Mail-Adresse'), 'demo@parity.example');
-    await user.click(screen.getByRole('button', { name: 'Code anfordern' }));
+    await requestCode(user);
     expect(await screen.findByLabelText('Code aus der E-Mail')).toHaveFocus();
   });
   it('erklärt eine abgelaufene Sitzung ohne Erfolg und erhält die Passworteingaben', async () => {
