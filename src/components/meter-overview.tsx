@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { Balance, BalanceChart } from './balance-chart';
-import { MonthlyUsageDialog } from './monthly-usage';
+import { MonthlyUsageDialog, Usage } from './monthly-usage';
 import { PaymentTrial } from './payment-trial';
 import { Button } from './ui/button';
-import { balanceWords, kwh, longDay, periodOutcome, price } from '@/lib/outcome';
+import { balanceWords, longDay, periodOutcome, price } from '@/lib/outcome';
 import { activeRate, monthlyUsage, usageProfile, type ProjectionResult } from '@/lib/calculations';
 import { shiftDate } from '@/lib/billing-period';
 import { addOneYear } from '@/lib/contracts';
@@ -70,7 +70,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
         {(annual !== null || months.length > 0) && <div>
           {series && <BalanceChart series={series} covered={projection!.projectedYearlyCost! + balance!} />}
           <div className="meter-usage">
-            {annual !== null && <p>{shiftDate(lastDay, 1) === addOneYear(outcome.start) ? 'Jahresverbrauch' : 'Verbrauch im Zeitraum'} {projection!.basis && 'ca. '}{kwh(annual)}</p>}
+            {annual !== null && <p>{shiftDate(lastDay, 1) === addOneYear(outcome.start) ? 'Jahresverbrauch' : 'Verbrauch im Zeitraum'} <Usage value={annual} estimated={projection!.basis !== null} /></p>}
             {months.length > 0 && <MonthlyUsageDialog months={months} />}
           </div>
           {state === 'forecast' && projection!.basis && <p className="meter-hint">{basisText(projection!.basis, usageProfile(meter).seasonal)}</p>}

@@ -3,8 +3,12 @@
 import { shiftDate } from '@/lib/billing-period';
 import type { MonthlyUsage } from '@/lib/calculations';
 import { euro, kwh } from '@/lib/outcome';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 
+/** Screen readers skip or misread "~", so they get the word. */
+export function Usage({ value, estimated }: { value: number; estimated: boolean }) {
+  return <>{estimated && <><span aria-hidden="true">~</span><span className="sr-only">etwa </span></>}{kwh(value)}</>;
+}
 const monthName = new Intl.DateTimeFormat('de-DE', { month: 'long', timeZone: 'UTC' });
 const dayOfMonth = (date: string) => `${Number(date.slice(8))}.`;
 
@@ -18,7 +22,7 @@ function MonthlyUsageTable({ months }: { months: MonthlyUsage[] }) {
         <tr><th scope="rowgroup" colSpan={3}>{year}</th></tr>
         {months.filter(month => month.from.startsWith(year)).map(({ from, to, coverage, consumption, cost, estimated }) => <tr key={from}>
           <th scope="row">{monthName.format(new Date(from))}{coverage !== 'month' && <span> {coverage === 'gap' ? 'mit Lücke' : `${dayOfMonth(from)} bis ${dayOfMonth(shiftDate(to, -1))}`}</span>}</th>
-          <td>{consumption === null ? 'Umrechnung fehlt' : `${estimated ? 'ca. ' : ''}${kwh(consumption)}`}</td>
+          <td>{consumption === null ? 'Umrechnung fehlt' : <Usage value={consumption} estimated={estimated} />}</td>
           <td>{cost === null ? consumption !== null && 'Preis fehlt' : euro(cost)}</td>
         </tr>)}
       </tbody>)}
@@ -30,10 +34,9 @@ function MonthlyUsageTable({ months }: { months: MonthlyUsage[] }) {
 export function MonthlyUsageDialog({ months }: { months: MonthlyUsage[] }) {
   return <Dialog>
     <DialogTrigger className="text-action">Monatsverbrauch</DialogTrigger>
-    <DialogContent className="monthly-usage">
+    <DialogContent className="monthly-usage" aria-describedby={undefined}>
       <DialogHeader>
         <DialogTitle>Monatsverbrauch</DialogTitle>
-        <DialogDescription>Kosten mit Grundpreis.{months.some(month => month.estimated) && ' „ca.“ heißt: geschätzt, weil am Monatswechsel keine Ablesung liegt.'}</DialogDescription>
       </DialogHeader>
       <MonthlyUsageTable months={months} />
     </DialogContent>

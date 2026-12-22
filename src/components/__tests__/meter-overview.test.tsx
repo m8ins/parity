@@ -15,11 +15,11 @@ const show = (scenario: string, period?: string) => {
 describe('Zählerseite', () => {
   it('shows the expected annual usage and what the forecast is based on', () => {
     show('electricity');
-    expect(screen.getByText(/^Jahresverbrauch ca\. 3\.\d{3} kWh$/)).toBeVisible();
+    expect(screen.getByText(/^Jahresverbrauch/)).toHaveTextContent(/^Jahresverbrauch ~etwa 3\.\d{3} kWh$/);
     expect(screen.getByText('Gerechnet mit deinem Verbrauch aus früheren Jahren, angepasst an den aktuellen.')).toBeVisible();
     expect(screen.queryByText('Verbrauch und Berechnung')).toBeNull();
   });
-  it('shows a measured year without "ca." and without a forecast sentence', () => {
+  it('shows a measured year without "~" and without a forecast sentence', () => {
     show('gas', 'period-previous');
     expect(screen.getByText('Jahresverbrauch 10.000 kWh')).toBeVisible();
     expect(screen.queryByText(/^Gerechnet mit/)).toBeNull();
@@ -29,10 +29,9 @@ describe('Zählerseite', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Monatsverbrauch' }));
     const dialog = screen.getByRole('dialog', { name: 'Monatsverbrauch' });
     const rows = within(dialog).getAllByRole('row').map(row => row.textContent);
-    expect(rows.slice(1, 3)).toEqual(['2026', expect.stringMatching(/^Oktoberca\. \d+ kWh\d+ €$/)]);
+    expect(rows.slice(1, 3)).toEqual(['2026', expect.stringMatching(/^Oktober~etwa \d+ kWh\d+ €$/)]);
     expect(rows).toContain('2025');
     expect(rows.at(-1)).toMatch(/^Januar/);
-    expect(dialog).toHaveAccessibleDescription(/geschätzt, weil am Monatswechsel/);
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Monatsverbrauch' })).toHaveFocus();
   });
