@@ -127,7 +127,7 @@ Zwei gleich große Balken, Kosten und Abschläge. Das Verhältnis ist 18 breit, 
 ## Components
 
 - **Hauptbutton:** schwarz mit hellem Text, höchstens einer pro Screen.
-- **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter abgetrennt der Abschlag. Reicht er, steht dort nur „reicht“.
+- **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter abgetrennt der Abschlag. Reicht er, steht dort nur „reicht“. Reicht er nicht, steht daneben der Abschlag, mit dem das Jahr auf ±0 endet („115 € empfohlen“).
 - **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, gespeichert wird einmal am Ende.
 
 Dialoge, Fokus, Fehlerzustände und Speichern folgen den Verhaltensregeln in [`docs/design-bestand.md`](docs/design-bestand.md).
