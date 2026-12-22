@@ -16,7 +16,6 @@
 
 :root {
   /* Primitive Farben. Bunte Töne teilen Chroma .16, neutrale haben Chroma 0. */
-  --ref-color-brand: oklch(88% .16 92); /* nur App-Icon und Anmeldung */
   --ref-color-orange: oklch(55% .16 40);
   --ref-color-blue: oklch(55% .16 260);
   --ref-color-ink: oklch(20.5% 0 0);
@@ -94,8 +93,6 @@
   --sys-color-background-track: var(--ref-color-line);
   --sys-color-background-disabled: var(--ref-color-fill);
   --sys-color-background-transparent: var(--ref-color-transparent);
-  --sys-color-background-brand: var(--ref-color-brand);
-  --sys-color-content-on-brand: var(--ref-color-ink);
   --sys-color-border-default: var(--ref-color-line);
   --sys-color-border-default-hover: var(--ref-color-gray-light);
   --sys-color-border-weak: var(--ref-color-line);
