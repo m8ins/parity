@@ -7,8 +7,9 @@ export const meterView = (value: string | null | undefined): MeterView => views.
 /** An open dialog answers whether it may close. If not, it shows the reason itself. */
 export type LeaveGuard = () => boolean;
 
-/** Address of a meter page. The overview is the default and stays out of it. */
-export function meterAddress(meterId: string, view: MeterView, period?: string) {
+/** Query of a meter page, with its "?". The overview is the default and stays out of it. */
+export function meterQuery(view: MeterView, period?: string) {
   const query = new URLSearchParams({ ...(period && { period }), ...(view !== 'overview' && { view }) }).toString();
-  return `/meter/${meterId}${query && `?${query}`}`;
+  return query && `?${query}`;
 }
+export const meterAddress = (meterId: string, view: MeterView, period?: string) => `/meter/${meterId}${meterQuery(view, period)}`;

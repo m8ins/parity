@@ -4,9 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { ContractDetail } from '../contract-detail';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
 
-const { remove } = vi.hoisted(() => ({ remove: vi.fn() }));
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => ({ delete: () => ({ eq: remove }) }) }) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+const { remove, rpc } = vi.hoisted(() => ({ remove: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, from: () => ({ delete: () => ({ eq: remove }) }) }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh, push: vi.fn() }) }));
+// Like Next: a refresh writes its own history state.
+const refresh = () => window.history.replaceState({ next: true }, '');
 
 const { meter, data } = understandingFixture('electricity');
 const show = () => render(<ContractDetail initialMeter={meter} initialData={data} asOf={UNDERSTANDING_AS_OF} />);
@@ -20,7 +22,7 @@ const dirtyPrices = async () => {
 };
 const readingDelete = () => screen.getAllByRole('button', { name: /^Ablesung vom .* löschen$/ });
 
-beforeEach(() => { vi.clearAllMocks(); remove.mockResolvedValue({ error: null }); window.history.pushState(null, '', `/meter/${meter.id}`); });
+beforeEach(() => { vi.clearAllMocks(); remove.mockResolvedValue({ error: null }); sessionStorage.clear(); window.history.pushState({ start: true }, '', `/meter/${meter.id}`); });
 
 describe('Modale der Zählerseite', () => {
   it.each([['Alle Ablesungen', 'Ablesungen', 'readings'], ['Preise und Abschlag', 'Preise und Abschlag', 'rates'], ['Monatsverbrauch', 'Monatsverbrauch', 'months']])(
@@ -38,7 +40,7 @@ describe('Modale der Zählerseite', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(view()).toBeNull());
-    expect(window.history.state).toBeNull();
+    expect(window.history.state).toEqual({ start: true });
   });
   it('returns from "Abrechnungsjahr" without an extra history entry', async () => {
     show(); await click('Abrechnungsjahr verwalten');
@@ -46,7 +48,7 @@ describe('Modale der Zählerseite', () => {
     expect(screen.getByRole('heading', { name: 'Abrechnungsjahr' })).toHaveFocus();
     await click(meter.name);
     await waitFor(() => expect(view()).toBeNull());
-    expect(window.history.state).toBeNull();
+    expect(window.history.state).toEqual({ start: true });
     expect(screen.getByRole('button', { name: `${meter.name} umbenennen` })).toHaveFocus();
   });
   it('opens an old address as a dialog, and closing it stays on the meter', async () => {
@@ -68,6 +70,17 @@ describe('Modale der Zählerseite', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       await waitFor(() => expect(view()).toBeNull());
     });
+  it('drops a tried payment once the dialog has saved another one', async () => {
+    const { contracts: [contract], ratesByContract } = data;
+    const saved = [...ratesByContract[contract.id], { ...ratesByContract[contract.id][0], id: 'new', effective_from: UNDERSTANDING_AS_OF, abschlag: 130 }];
+    rpc.mockResolvedValue({ data: { confirmed: true, rates: saved }, error: null });
+    show(); await click('Mit mehr ausprobieren');
+    expect(screen.getByText(/^mit /)).toBeVisible();
+    await dirtyPrices(); await click('Änderung prüfen'); await click('Neue Konditionen speichern');
+    await click('Aktualisierte Einschätzung ansehen');
+    expect(screen.queryByText(/^mit /)).toBeNull();
+    expect(screen.getByText('aktuell 130 €')).toBeVisible();
+  });
   it('returns to the prices in the same dialog after "Abbrechen"', async () => {
     show(); await dirtyPrices(); await click('Abbrechen'); await click('Verwerfen');
     expect(screen.getByRole('dialog', { name: 'Preise und Abschlag' })).toBeVisible();
@@ -84,6 +97,8 @@ describe('Modale der Zählerseite', () => {
     expect(remove).toHaveBeenCalledOnce();
     expect(readingDelete()).toHaveLength(count - 1);
     expect(screen.getByRole('heading', { name: 'Ablesungen' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(window.history.state).toEqual({ start: true }));
   });
   it('keeps the reading and says so when deleting fails', async () => {
     remove.mockResolvedValue({ error: { message: 'offline' } });

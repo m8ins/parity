@@ -13,7 +13,7 @@ import { Meter, Reading, MeterData } from '@/lib/types';
 import { localToday, newestFirst } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
-import { meterAddress, meterView, type LeaveGuard, type MeterView } from '@/lib/meter-view';
+import { meterAddress, meterQuery, meterView, type LeaveGuard, type MeterView } from '@/lib/meter-view';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -69,6 +69,8 @@ export function ContractDetail({
   const [view, setView] = useState<MeterView>(() => meterView(searchParams.get('view')));
   const page = view === 'manage' ? 'manage' : 'overview';
   const leaveGuard = useRef<LeaveGuard>(null);
+  // Whether the entry before this one is the overview. Not kept in history.state: router.refresh() drops foreign keys there.
+  const fromOverview = useRef(false);
   const shownPage = useRef(page);
   const viewHeading = useRef<HTMLHeadingElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -76,12 +78,19 @@ export function ContractDetail({
   const [isDeleting, setIsDeleting] = useState(false);
   // The other page and the dialogs have their own address, so the browser's back button leaves them.
   useEffect(() => {
-    const dialogAddress = window.location.href;
+    const { href, pathname } = window.location;
     const restore = () => {
+      // The browser went to another page; this one is about to disappear.
+      if (window.location.pathname !== pathname) return;
       const next = meterView(new URLSearchParams(window.location.search).get('view'));
       if (next === view) return;
       // Unsaved input: put the dialog's address back and let the dialog ask.
-      if (leaveGuard.current && !leaveGuard.current()) { window.history.pushState({ fromOverview: next === 'overview' }, '', dialogAddress); return; }
+      if (leaveGuard.current && !leaveGuard.current()) {
+        fromOverview.current = next === 'overview';
+        window.history.pushState(null, '', href);
+        return;
+      }
+      fromOverview.current = view === 'overview';
       setView(next);
     };
     window.addEventListener('popstate', restore);
@@ -128,15 +137,18 @@ export function ContractDetail({
     finally { actionInFlight.current = false; setActionBusy(false); }
   };
   const address = (next: MeterView, period = selectedContractId) => meterAddress(meter!.id, next, period);
+  // Same page, other view. Keeps the path, so the design preview works too.
+  const here = (next: MeterView) => `${window.location.pathname}${meterQuery(next, selectedContractId)}`;
   const showView = (next: MeterView) => {
     setActionError(''); setView(next);
-    window.history.pushState({ fromOverview: view === 'overview' }, '', address(next));
+    fromOverview.current = view === 'overview';
+    window.history.pushState(null, '', here(next));
   };
   // Leaving a view takes its own step back, so no second overview piles up in the history.
   const leaveView = () => {
     setActionError(''); setView('overview');
-    if (window.history.state?.fromOverview) window.history.back();
-    else window.history.replaceState(null, '', address('overview'));
+    if (fromOverview.current) window.history.back();
+    else window.history.replaceState(null, '', here('overview'));
   };
   const handleSaveDetails = () => runAction(async () => {
     if (!contract) return;
@@ -184,7 +196,7 @@ export function ContractDetail({
           </DropdownMenu>}
         </div> : <h1 ref={viewHeading} tabIndex={-1}>Abrechnungsjahr</h1>}
         {contract && (contracts.length > 1 ? (
-          <Select value={contract.id} onValueChange={id => { setSelectedContractId(id); setIsEditing(false); router.push(address(page, id), { scroll: false }); }}>
+          <Select value={contract.id} onValueChange={id => { setSelectedContractId(id); setIsEditing(false); fromOverview.current = false; router.push(address(page, id), { scroll: false }); }}>
             <SelectTrigger className="period-select" aria-label="Abrechnungszeitraum">
               <SelectValue>{formatPeriodLabel(contract)}</SelectValue>
             </SelectTrigger>
