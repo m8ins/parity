@@ -44,7 +44,7 @@ The existing stack is Next.js App Router, TypeScript, React, Tailwind CSS, shadc
 
 - The product name is Parity.
 - German-first language is a binding requirement. Existing English interface copy is implementation debt rather than a language direction.
-- Broader voice and brand decisions remain open.
+- Voice, logo, color, and typography are defined in `DESIGN.md`.
 
 ## Evidence on Hand
 
