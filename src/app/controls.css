@@ -141,8 +141,11 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
 /* One positioning recipe: centered on desktop, bottom sheet on mobile. */
 .parity-dialog { top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); max-width: min(36rem, calc(100% - 2rem)); padding: var(--sys-inset-surface); max-height: min(90dvh, calc(var(--dialog-viewport-height, 100dvh) - 1rem)); overflow-y: auto; overscroll-behavior: contain; }
 @keyframes sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+/* No start value: a swiped sheet leaves from where the finger let go. */
+@keyframes sheet-leave { to { transform: translateY(100%); } }
 @media (max-width: 639px) {
   .parity-dialog[data-slot=dialog-content] {
+    --dialog-sheet: 1; /* Read by swipe-to-close.ts. */
     top: auto; bottom: var(--dialog-keyboard-inset, 0px); left: 0;
     transform: none; translate: none;
     width: 100%; max-width: 100%; max-height: min(92dvh, calc(var(--dialog-viewport-height, 100dvh) - 1rem));
@@ -150,9 +153,12 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
     padding-bottom: max(var(--sys-inset-surface), env(safe-area-inset-bottom));
     animation: sheet-enter var(--sys-duration-fold) var(--sys-ease);
   }
+  .parity-dialog[data-slot=dialog-content][data-state=closed] { animation: sheet-leave var(--sys-duration-fold) var(--sys-ease) forwards; pointer-events: none !important; /* Radix sets auto inline. */ }
+  /* The grip shows that the sheet can be swiped down. */
+  .parity-dialog:has(> .parity-close)::before { content: ''; position: absolute; top: 6px; left: 50%; width: 2.25rem; height: 4px; translate: -50% 0; border-radius: 2px; background: var(--sys-color-border-default); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .parity-dialog[data-slot=dialog-content] { animation: none; }
+  .parity-dialog[data-slot=dialog-content][data-state] { animation: none; }
 }
 .parity-dialog-title { font: var(--sys-font-title); padding-right: var(--sys-gap-field); overflow-wrap: anywhere; }
 .parity-close { min-width: var(--sys-size-target-min); min-height: var(--sys-size-target-min); color: var(--sys-color-content-primary); border-radius: var(--sys-radius-control); cursor: pointer; }

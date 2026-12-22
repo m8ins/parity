@@ -147,6 +147,8 @@ export function ContractDetail({
   };
   // Closing a dialog takes its own step back, so no second overview piles up in the history.
   const leaveDialog = () => {
+    // A closing sheet still takes keys until it has slid out; a second step back would leave the meter.
+    if (view === 'overview') return;
     setView('overview');
     if (fromOverview.current) window.history.back();
     else window.history.replaceState(null, '', here('overview'));
