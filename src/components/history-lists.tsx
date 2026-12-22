@@ -54,8 +54,11 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
   const editing = mode !== 'list';
   const keys: ConditionKey[] = fieldsOf(kind).map(field => field.key);
   const kinds: EntryKind[] = isGas ? ['price', 'payment', 'factor'] : ['price', 'payment'];
-  const changed = keys.some(key => values[key] !== baseline.values[key]);
-  const unsaved = editing && (uncertain || (mode !== 'delete' && (changed || date !== baseline.date)));
+  const edited = kinds.filter(item => fieldsOf(item).some(({ key }) => values[key] !== baseline.values[key]));
+  // Typed under another kind. Each kind is saved on its own.
+  const waiting = edited.filter(item => item !== kind);
+  const changed = edited.includes(kind) || date !== baseline.date;
+  const unsaved = editing && (uncertain || (mode !== 'delete' && (changed || waiting.length > 0)));
   // A row without any price only says that they are unknown.
   const listed = entries.filter(entry => Object.values(entry.values).some(value => value !== null));
   const sameDay = entryOn(listed, kind, date);
@@ -101,7 +104,7 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
   }
   function changeDate(next: string) {
     setError('');
-    if (changed || !next) { setDate(next); setErrors(previous => ({ ...previous, date: undefined })); }
+    if (edited.length || !next) { setDate(next); setErrors(previous => ({ ...previous, date: undefined })); }
     else prefill(next);
   }
   function problems() {
@@ -130,6 +133,11 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
       const removed = request.current!.payload.entry === null;
       await onReload();
       inFlight.current = false; setBusy(false); setUncertain(false); setRevisions([]);
+      if (waiting.length && !repeated) {
+        setBaseline(previous => ({ date, values: { ...previous.values, ...Object.fromEntries(keys.map(key => [key, values[key]])) } }));
+        setSaved(`${kindNames[kind]}: gespeichert.`); setKind(waiting[0]); setErrors({});
+        return;
+      }
       setSaved(removed ? 'Eintrag gelöscht.' : 'Gespeichert.'); toList();
       return;
     }
@@ -173,7 +181,7 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
       <div className="condition-intro"><h2>{today < contract.period_start ? 'Zum Beginn' : finished ? 'Zum Ende' : 'Aktuell gültig'}</h2>
         {numbers(activeRate(rates, defaultDate), conditionFields.filter(field => isGas || field.kind !== 'factor'))}
         <Button variant="outline" onClick={event => begin(event, 'add')}>Ändern</Button>
-        <p role="status" className={saved ? 'form-success' : 'sr-only'}>{saved}</p>
+        <p role="status" className={saved ? 'form-success' : 'sr-only'}>{!editing && saved}</p>
       </div>
       <details className="understand-section"><summary>Verlauf ({listed.length})</summary>
         {listed.map(entry => <details className="condition-entry" key={`${entry.kind}-${entry.valid_from}`}>
@@ -205,10 +213,11 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
           {following && <p className="text-sm">Gilt, bis am {dateLabel(following.valid_from)} die nächste Änderung kommt.</p>}
         </fieldset>}
         {contract.settlement_amount != null && <p className="text-sm">Deine eingetragene Abrechnung ändert sich dadurch nicht.</p>}
+        {(saved || waiting.length > 0) && <p role="status" className="text-sm">{[saved, waiting.length > 0 && `${waiting.map(item => kindNames[item]).join(' und ')}: noch nicht gespeichert.`].filter(Boolean).join(' ')}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="form-actions setup-actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => unsaved ? setConfirmClose('list') : toList()}>{uncertain ? 'Später prüfen' : 'Abbrechen'}</Button>
           {conflict ? <Button type="button" variant="outline" disabled={busy} onClick={reload}>Aktuellen Stand laden</Button>
-            : <Button type="submit" disabled={busy || (mode !== 'delete' && !uncertain && !unsaved)}>{busy ? 'Wird gespeichert …' : uncertain ? 'Speicherung prüfen' : mode === 'delete' ? 'Löschen' : 'Speichern'}</Button>}</div>
+            : <Button type="submit" disabled={busy || (mode !== 'delete' && !uncertain && !changed)}>{busy ? 'Wird gespeichert …' : uncertain ? 'Speicherung prüfen' : mode === 'delete' ? 'Löschen' : 'Speichern'}</Button>}</div>
       </form>)}
   </>;
 }

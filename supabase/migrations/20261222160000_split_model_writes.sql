@@ -245,8 +245,10 @@ BEGIN
   IF starts IS NULL OR NOT isfinite(starts) OR (ends IS NOT NULL AND (NOT isfinite(ends) OR ends <= starts)) THEN
     RAISE EXCEPTION 'Ungültige Grenzen des Abrechnungsjahres' USING ERRCODE = '22023';
   END IF;
-  IF (settled IS NULL) <> (settled_on IS NULL) OR (settled IS NOT NULL AND (ends IS NULL OR settled::text IN ('NaN', 'Infinity', '-Infinity')
-      OR NOT isfinite(settled_on) OR settled_on < starts OR settled_on > (now() AT TIME ZONE 'Europe/Berlin')::date)) THEN
+  -- Gaps in older data must not block other corrections.
+  IF (starts, ends, settled, settled_on) IS DISTINCT FROM (y.starts_on, y.ends_before, y.settlement_amount, y.settlement_date) AND (
+    (settled IS NULL) <> (settled_on IS NULL) OR (settled IS NOT NULL AND (ends IS NULL OR settled::text IN ('NaN', 'Infinity', '-Infinity')
+      OR NOT isfinite(settled_on) OR settled_on < starts OR settled_on > (now() AT TIME ZONE 'Europe/Berlin')::date))) THEN
     RAISE EXCEPTION 'Abrechnung braucht Jahresende, Betrag und gültiges Datum' USING ERRCODE = '22023';
   END IF;
 
@@ -274,6 +276,10 @@ BEGIN
   UPDATE public.supply_contracts SET provider = target->>'provider' WHERE id = supply.id;
   UPDATE public.billing_years SET starts_on = starts, ends_before = ends, settlement_amount = settled, settlement_date = settled_on,
     expected_usage = (target->>'expected_usage')::numeric WHERE id = y.id;
+  -- The next year took this figure over when it began, so it follows until it has its own.
+  UPDATE public.billing_years n SET expected_usage = (target->>'expected_usage')::numeric
+    WHERE n.id = (SELECT b.id FROM public.billing_years b WHERE b.meter_id = y.meter_id AND b.starts_on > y.starts_on ORDER BY b.starts_on LIMIT 1)
+      AND n.expected_usage IS NOT DISTINCT FROM y.expected_usage;
   PERFORM public.check_split_meter(y.meter_id);
   RETURN target;
 END;

@@ -74,7 +74,9 @@ export function yearErrors(period: Contract, contracts: Contract[], entries: Val
   const moved = target.starts_on !== undefined, ended = target.ends_before !== undefined, billed = target.settlement_amount !== undefined || target.settlement_date !== undefined;
   if (moved) {
     // What applies from the first day moves along, later changes stay where they are.
-    const change = entries.map(entry => entry.valid_from).filter(date => date > period.period_start && date <= values.start).sort()[0];
+    // Prices of a contract that began earlier do not depend on where this year starts.
+    const inherited = entries.some(entry => entry.kind === 'price' && entry.valid_from < period.period_start);
+    const change = entries.filter(entry => entry.kind !== 'price' || !inherited).map(entry => entry.valid_from).filter(date => date > period.period_start && date <= values.start).sort()[0];
     if (!validDate(values.start)) errors.start = 'Bitte einen gültigen Tag eingeben.';
     else if (change) errors.start = `Ab ${day(change)} ist schon eine Änderung eingetragen. Das Jahr muss davor beginnen.`;
     else if (before && values.start < before) errors.start = `Das Jahr davor geht bis ${day(shiftDate(before, -1))}.`;

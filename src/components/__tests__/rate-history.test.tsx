@@ -41,6 +41,18 @@ describe('prices and payments', () => {
     expect(await screen.findByText('Gespeichert.')).toBeVisible();
     expect(onReload).toHaveBeenCalledOnce(); expect(sessionStorage).toHaveLength(0);
   });
+  it('saves prices and payment one after the other and loses neither', async () => {
+    show(); await press('Ändern'); fill('Arbeitspreis', '38');
+    await userEvent.click(screen.getByRole('radio', { name: 'Abschlag' }));
+    expect(screen.getByText('Preise: noch nicht gespeichert.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+    fill('Abschlag', '120'); await press('Speichern');
+    expect(await screen.findByText('Abschlag: gespeichert.')).toBeVisible();
+    expect(screen.getByLabelText('Arbeitspreis')).toHaveValue('38');
+    await press('Speichern');
+    expect(await screen.findByText('Gespeichert.')).toBeVisible();
+    expect([sent(0), sent(1)]).toMatchObject([{ kind: 'payment', entry: { abschlag: 120 } }, { kind: 'price', entry: { arbeitspreis: 38 } }]);
+  });
   it('starts from the prices of the chosen day and names the next change', async () => {
     show(); await press('Ändern');
     expect(screen.getByLabelText('Arbeitspreis')).toHaveValue('35');

@@ -90,6 +90,21 @@ BEGIN
   ASSERT (SELECT max(valid_from) FROM public.contract_prices p JOIN public.supply_contracts c ON c.id = p.contract_id WHERE c.meter_id = m) = '2026-01-10';
   PERFORM public.save_billing_year(n, pg_temp.state('second'), '{"starts_on":"2026-01-01"}');
 
+  -- The usage of the old bill reaches the next year until that one has its own.
+  PERFORM public.save_billing_year(y, pg_temp.state('first'), '{"expected_usage":3100}');
+  ASSERT pg_temp.state('second') @> '{"expected_usage":3100}';
+  PERFORM public.save_billing_year(n, pg_temp.state('second'), '{"expected_usage":2900}');
+  PERFORM public.save_billing_year(y, pg_temp.state('first'), '{"expected_usage":3000}');
+  ASSERT pg_temp.state('second') @> '{"expected_usage":2900}';
+  -- An older bill without a date does not block other corrections.
+  RESET ROLE;
+  UPDATE public.billing_years SET settlement_date = NULL WHERE id = y;
+  SET LOCAL ROLE authenticated;
+  PERFORM public.save_billing_year(y, pg_temp.state('first'), '{"provider":"Stadtwerke"}');
+  PERFORM public.save_billing_year(y, pg_temp.state('first'), '{"expected_usage":3050}');
+  PERFORM pg_temp.refused('22023', format('SELECT public.save_billing_year(%L, %L, %L)', y, pg_temp.state('first'), '{"settlement_amount":-20}'));
+  PERFORM public.save_billing_year(y, pg_temp.state('first'), '{"settlement_date":"2026-01-10"}');
+
   -- Another provider in the middle of the year ends contract and year.
   PERFORM public.change_year_value(pg_temp.req(12), jsonb_build_object('year_id', n, 'kind', 'price', 'valid_from', '2026-09-01', 'expected', null, 'entry', '{"grundpreis":9,"arbeitspreis":15}'::jsonb));
   k := public.start_billing_year(pg_temp.req(13), jsonb_build_object('year_id', n, 'expected_end', '2027-01-01', 'starts_on', '2026-07-01', 'ends_before', null, 'provider', 'Neu', 'grundpreis', 8, 'arbeitspreis', 11, 'abschlag', 90, 'umrechnungsfaktor', 10.4));

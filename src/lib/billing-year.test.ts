@@ -22,6 +22,9 @@ describe('billing year', () => {
     expect(errors({ start: '2024-12-01' }, [after, period, before]).start).toContain('Das Jahr davor geht bis');
     expect(errors({ start: '2025-02-01' })).toEqual({});
     expect(errors({ start: '2025-02-01' }, [period], [payment('2025-01-01'), payment('2025-01-20')]).start).toContain('ist schon eine Änderung eingetragen');
+    const price = (valid_from: string): ValueEntry => ({ kind: 'price', valid_from, values: { grundpreis: 10, arbeitspreis: 30 } });
+    expect(errors({ start: '2025-02-01' }, [period], [price('2025-01-01'), price('2025-01-20')]).start).toBeTruthy();
+    expect(errors({ start: '2025-02-01' }, [period], [price('2024-01-01'), price('2025-01-20')])).toEqual({});
     expect(errors({ start: '' }).start).toBeTruthy();
     expect(errors({ lastDay: '2024-12-31' }).lastDay).toContain('nach dem Beginn');
     expect(errors({ lastDay: '2026-01-01' }, [after, period]).lastDay).toContain('Das nächste Jahr beginnt schon');
