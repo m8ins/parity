@@ -29,15 +29,10 @@ export default async function TokenPreview() {
         <label>Deaktiviert<Input disabled defaultValue="Gespeicherter Wert" /></label>
       </div>
     </section>
-    <section className="space-y-4" aria-label="Statusflächen">
-      <h2 className="text-lg font-bold">Utility und Knockout</h2>
-      {(['error', 'warning', 'success', 'info'] as const).map(role => <div key={role} className="grid gap-4 sm:grid-cols-2">
-        {['', '-knockout'].map(suffix => <p key={suffix} data-utility={`${role}${suffix}`} className="rounded-lg border-2 p-4" style={{
-          background: `var(--sys-color-background-utility-${role}${suffix})`,
-          color: suffix ? 'var(--sys-color-content-on-knockout)' : `var(--sys-color-content-utility-${role})`,
-          borderColor: `var(--sys-color-border-utility-${role})`,
-        }}>{role}{suffix} · Beispiel einer Statusmeldung</p>)}
-      </div>)}
+    <section className="space-y-4" aria-label="Saldo">
+      <h2 className="text-lg">Saldo</h2>
+      <p style={{ color: 'var(--sys-color-content-negative)' }}>Nachzahlung: es reicht nicht</p>
+      <p style={{ color: 'var(--sys-color-content-positive)' }}>Erstattung: es kommt was zurück</p>
     </section>
     {groups.map(([title, tokens]) => <details key={title} open={title === 'Semantic Colors'} className="border-t pt-4">
       <summary className="cursor-pointer text-lg font-bold">{title} ({tokens.length})</summary>
@@ -51,7 +46,7 @@ export default async function TokenPreview() {
     <section className="space-y-4">
       <h2 className="text-lg font-bold">Spacing und Radius</h2>
       {names.filter(name => /^--ref-space-/.test(name)).map(name => <div key={name} className="space-y-2">
-        <p className="text-sm">{name}</p><div style={{ width: `var(${name})`, height: 'var(--ref-space-3)', background: 'var(--sys-color-content-primary)' }} />
+        <p className="text-sm">{name}</p><div style={{ width: `var(${name})`, height: 'var(--ref-space-xs)', background: 'var(--sys-color-content-primary)' }} />
       </div>)}
       <div className="flex flex-wrap gap-4">{['control', 'surface'].map(role => <div key={role} className="border-2 p-6" style={{ borderRadius: `var(--sys-radius-${role})` }}>radius/{role}</div>)}</div>
     </section>

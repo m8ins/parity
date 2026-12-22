@@ -7,12 +7,14 @@ import { inclusiveEnd } from '@/lib/billing-period';
 import { PeriodEndDialog } from './PeriodEndDialog';
 import { BillingSettlement } from './BillingSettlement';
 import { BillingContinuation } from './BillingContinuation';
+import { formatPeriodLabel } from '@/lib/contracts';
 import { formatDate } from '@/lib/date-utils';
 import { Meter, Reading, MeterData } from '@/lib/types';
-import {
-  formatPeriodLabel,
-} from '@/lib/contracts';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { localToday, newestFirst, readingUnit } from '@/lib/readings';
+import { DeleteMeterDialog } from './DeleteMeterDialog';
+import { MeterOverview } from './meter-overview';
+import { meterView, type MeterView } from '@/lib/meter-view';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { InlineMeterName } from './InlineMeterName';
@@ -27,7 +29,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  ArrowLeft,
+  ChevronLeft,
+  MoreHorizontal,
   Trash2,
   Calendar,
   Gauge,
@@ -54,11 +57,13 @@ export function ContractDetail({
   initialMeter,
   initialData,
   initialContractId,
+  initialView = 'overview',
   asOf,
 }: {
   initialMeter: Meter | null;
   initialData: MeterData;
   initialContractId?: string;
+  initialView?: MeterView;
   asOf?: string;
 }) {
   const router = useRouter();
@@ -74,15 +79,27 @@ export function ContractDetail({
   const endButton = useRef<HTMLButtonElement>(null);
   const [ratesByContract, setRatesByContract] = useState(initialData.ratesByContract);
   useEffect(() => setRatesByContract(initialData.ratesByContract), [initialData.ratesByContract]);
-  const [activeTab, setActiveTab] = useState('overview');
-  const overviewTab = useRef<HTMLButtonElement>(null);
-  const [readings, setReadings] = useState<Reading[]>(
-    [...initialData.readings].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    ),
-  );
+  const [view, setView] = useState<MeterView>(initialView);
+  const viewHeading = useRef<HTMLHeadingElement>(null);
+  const viewChanged = useRef(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const nextTask = useRef<'rename' | 'delete' | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  // Sub views have their own address, so the browser's back button leaves them.
+  useEffect(() => {
+    const restore = () => { viewChanged.current = true; setView(meterView(new URLSearchParams(window.location.search).get('view'))); };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  useEffect(() => {
+    if (!viewChanged.current) return;
+    viewChanged.current = false;
+    window.scrollTo?.({ top: 0 });
+    (viewHeading.current ?? renameButton.current)?.focus({ preventScroll: true });
+  }, [view]);
+  const [readings, setReadings] = useState<Reading[]>(() => newestFirst(initialData.readings));
 
-  useEffect(() => setReadings([...initialData.readings].sort((a, b) => b.date.localeCompare(a.date))), [initialData.readings]);
+  useEffect(() => setReadings(newestFirst(initialData.readings)), [initialData.readings]);
 
   // Newest period first; default the view to it.
   const [selectedContractId, setSelectedContractId] = useState(
@@ -115,6 +132,15 @@ export function ContractDetail({
     }
     finally { actionInFlight.current = false; setActionBusy(false); }
   };
+  const address = (next: MeterView, period = selectedContractId) => {
+    const query = new URLSearchParams({ ...(period && { period }), ...(next !== 'overview' && { view: next }) }).toString();
+    return `/meter/${meter!.id}${query && `?${query}`}`;
+  };
+  const showView = (next: MeterView) => {
+    viewChanged.current = true;
+    setActionError(''); setView(next);
+    window.history.pushState(null, '', address(next));
+  };
   const handleSaveDetails = () => runAction('details', async () => {
     if (!contract) return;
     const { data, error } = await supabase.rpc('save_billing_period_details', {
@@ -134,13 +160,7 @@ export function ContractDetail({
   });
 
   const handleReadingAdded = (reading: Reading) => {
-    setReadings((prev) => {
-      const next = [reading, ...prev];
-      next.sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      );
-      return next;
-    });
+    setReadings(previous => newestFirst([reading, ...previous]));
     router.refresh();
   };
 
@@ -149,51 +169,56 @@ export function ContractDetail({
 
   const settlement = contract?.settlement_amount;
   const hasSettlement = settlement !== null && settlement !== undefined;
-  const periodLabel = contract ? formatPeriodLabel({ ...contract, provider: undefined }, locale) : 'Kein Abrechnungszeitraum';
+
+  const today = asOf ?? localToday();
+  const title = { understand: 'Verbrauch und Berechnung', manage: 'Abrechnungsjahr', rates: 'Preise und Abschlag', readings: 'Ablesungen' };
 
   return (
-    <div className="parity-page detail-page space-y-6">
-      <header className="detail-heading">
-        <Button aria-label="Zurück zur Übersicht" variant="ghost" size="icon-sm" asChild><Link href="/"><ArrowLeft /></Link></Button>
-        <div className="detail-title-group">
-        <InlineMeterName triggerRef={renameButton} meter={meter} editing={isRenaming} onEditingChange={setIsRenaming} onSaved={saved => { setMeter(saved); router.refresh(); }} />
-        {activeTab !== 'readings' && (contracts.length > 1 ? (
-          <Select value={contract?.id} onValueChange={id => { setSelectedContractId(id); setIsEditing(false); router.push(`/meter/${meter.id}?period=${id}`, { scroll: false }); }}>
-            <SelectTrigger size="sm" className="detail-period-select" aria-label="Abrechnungszeitraum">
-              <SelectValue placeholder="Abrechnungszeitraum">{periodLabel}</SelectValue>
+    <main className="parity-page detail-page">
+      <header>
+        {view === 'overview'
+          ? <Link href="/" className="back-link"><ChevronLeft aria-hidden="true" />Übersicht</Link>
+          : <button type="button" className="back-link" onClick={() => showView('overview')}><ChevronLeft aria-hidden="true" />{meter.name}</button>}
+        {view === 'overview' ? <div className="detail-head">
+          <InlineMeterName triggerRef={renameButton} meter={meter} editing={isRenaming} onEditingChange={setIsRenaming} onSaved={saved => { setMeter(saved); router.refresh(); }} />
+          {!isRenaming && <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button ref={menuButton} variant="ghost" size="icon" aria-label={`${meter.name} verwalten`}><MoreHorizontal aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+              const next = nextTask.current;
+              if (!next) return;
+              event.preventDefault();
+              nextTask.current = null;
+              // Let the menu finish focus/pointer cleanup before the next task takes over.
+              requestAnimationFrame(() => next === 'rename' ? setIsRenaming(true) : setIsDeleting(true));
+            }}>
+              <DropdownMenuItem onSelect={() => { nextTask.current = 'rename'; }}>Umbenennen</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => { nextTask.current = 'delete'; }}>Entfernen</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>}
+        </div> : <h1 ref={viewHeading} tabIndex={-1}>{title[view]}</h1>}
+        {view !== 'readings' && contract && (contracts.length > 1 ? (
+          <Select value={contract.id} onValueChange={id => { setSelectedContractId(id); setIsEditing(false); router.push(address(view, id), { scroll: false }); }}>
+            <SelectTrigger className="period-select" aria-label="Abrechnungszeitraum">
+              <SelectValue>{formatPeriodLabel(contract)}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
-              {contracts.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {formatDate(c.period_start, locale)} – {c.period_end ? formatDate(inclusiveEnd(c), locale) : 'offen'}{c.provider ? ` · ${c.provider}` : ''}
-                </SelectItem>
-              ))}
+            <SelectContent position="popper" align="start">
+              {contracts.map(item => <SelectItem key={item.id} value={item.id}>{formatPeriodLabel(item)}</SelectItem>)}
             </SelectContent>
           </Select>
-        ) : (
-          <span className="detail-period-label text-sm text-muted-foreground">
-            {periodLabel}
-          </span>
-        ))}
-        </div>
+        ) : <p className="detail-subline">{formatPeriodLabel(contract)}</p>)}
       </header>
+      {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} returnFocus={() => menuButton.current?.focus()}
+        onDeleted={() => { router.push('/'); router.refresh(); }} />}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="detail-tabs" aria-label="Zählerdetails">
-          <TabsTrigger ref={overviewTab} value="overview">Verstehen</TabsTrigger>
-          <TabsTrigger value="manage">Verwalten</TabsTrigger>
-          <TabsTrigger value="rates">Konditionen</TabsTrigger>
-          <TabsTrigger value="readings">Ablesungen</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview">
-          <PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={rates} asOf={asOf} />
-        </TabsContent>
-        <TabsContent value="manage">
+      {view === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} today={today}
+        onView={showView} onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }} />}
+      {view === 'understand' && <PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={rates} asOf={asOf} />}
+      {view === 'manage' && <div>
           <div className="detail-toolbar">
-            <h2>Zeitraumdetails</h2>
         {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates}
-          onSelect={id => { setSelectedContractId(id); setActiveTab('overview'); router.replace(`/meter/${meter.id}?period=${id}`, { scroll: false }); requestAnimationFrame(() => overviewTab.current?.focus()); }}
+          onSelect={id => { setSelectedContractId(id); viewChanged.current = true; setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
           onReload={data => { setContracts(data.contracts); setRatesByContract(data.ratesByContract); }}
           onSaved={result => {
             setContracts(previous => [result.contract, ...previous.filter(item => item.id !== result.contract.id).map(item => item.id === result.previous.id ? result.previous : item)]);
@@ -326,9 +351,9 @@ export function ContractDetail({
               </dl>
             </CardContent>
           </Card>
-        </TabsContent>
+      </div>}
 
-        <TabsContent value="rates">
+      {view === 'rates' && <div>
               {contract ? (
                 <RateHistory key={contract?.id}
                   contract={contract}
@@ -338,8 +363,7 @@ export function ContractDetail({
                   asOf={asOf}
                   onChange={next => setRatesByContract(previous => ({ ...previous, [contract.id]: next }))}
                   onUnderstand={() => {
-                    setActiveTab('overview');
-                    requestAnimationFrame(() => overviewTab.current?.focus());
+                    showView('overview');
                   }}
                 />
               ) : (
@@ -347,12 +371,11 @@ export function ContractDetail({
                   Kein Abrechnungszeitraum vorhanden.
                 </p>
               )}
-        </TabsContent>
+      </div>}
 
-        <TabsContent value="readings">
-          <section className="detail-readings" aria-labelledby="readings-title">
+      {view === 'readings' && <div>
+          <section className="detail-readings" aria-label="Alle Ablesungen">
               <div className="detail-toolbar">
-                <h2 id="readings-title">Ablesungen</h2>
                 <ReadingDialog
                   meterId={meter.id} userId={meter.user_id}
               meterName={meter.name}
@@ -370,7 +393,7 @@ export function ContractDetail({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Datum</TableHead>
-                      <TableHead className="text-right">Zählerstand ({meter.type === 'gas' ? 'm³' : 'kWh'})</TableHead>
+                      <TableHead className="text-right">Zählerstand ({readingUnit(meter.type)})</TableHead>
                       <TableHead><span className="sr-only">Aktionen</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -386,7 +409,7 @@ export function ContractDetail({
                             size="icon"
                             onClick={() => handleDeleteReading(r.id)} disabled={actionBusy} aria-label={`Ablesung vom ${formatDate(r.date, locale)} löschen`}
                           >
-                            <Trash2 className="h-4 w-4 text-destructive" />
+                            <Trash2 className="text-muted-foreground" />
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -394,11 +417,10 @@ export function ContractDetail({
                   </TableBody>
                 </Table>
           </section>
-        </TabsContent>
-      </Tabs>
+      </div>}
 
       {contract && <PeriodEndDialog period={contract} open={endDialogOpen} onClose={() => setEndDialogOpen(false)} returnFocus={() => endButton.current?.focus()} onSaved={updated => setContracts(previous => previous.map(item => item.id === updated.id ? updated : item))} />}
 
-    </div>
+    </main>
   );
 }

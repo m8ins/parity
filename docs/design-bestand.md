@@ -2,7 +2,7 @@
 
 # Bisheriges Design und Verhaltensregeln
 
-> **Stand:** Beschreibt die Oberfläche, die heute in `src/` implementiert ist (Creme, Signalorange, Atkinson, plastische Knöpfe).
+> **Stand:** Beschreibt die Oberfläche vor dem Umbau auf dem Branch `redesign` (Creme, Signalorange, Atkinson, plastische Knöpfe).
 > **Aussehen:** abgelöst durch [`DESIGN.md`](../DESIGN.md) (22.12.2026). Farben, Schrift, Tiefe und Formen aus diesem Dokument nicht für neue Arbeit verwenden.
 > **Verhalten:** Die Regeln zu Dialogen, Fokus, Fehlern, Eingaben, Speichern und Barrierefreiheit gelten weiter, bis sie einzeln ersetzt werden.
 

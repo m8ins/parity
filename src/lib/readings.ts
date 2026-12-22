@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Reading } from './types';
+import type { MeterType, Reading } from './types';
 
 export function localToday() {
   const now = new Date();
@@ -26,9 +26,9 @@ export function formatReading(value: number) {
   return value.toLocaleString('de-DE', { maximumFractionDigits: 20 });
 }
 
-export function formatReadingDate(date: string) {
-  return new Intl.DateTimeFormat('de-DE').format(new Date(`${date}T12:00:00`));
-}
+export const readingUnit = (type: MeterType) => type === 'gas' ? 'm³' : 'kWh';
+
+export const newestFirst = (readings: Reading[]) => [...readings].sort((a, b) => b.date.localeCompare(a.date));
 
 export function latestReading(readings: Reading[]) {
   return readings.reduce<Reading | undefined>((latest, reading) =>

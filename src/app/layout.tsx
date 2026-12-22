@@ -33,6 +33,10 @@ export default async function RootLayout({
   const supabase = await createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   const accountId = authError && !isMissingSession(authError) ? undefined : user?.id ?? null;
+  // Unknown counts as "has meters": the button must not vanish on a failed count.
+  const { count, error: countError } = user
+    ? await supabase.from("meters").select("id", { count: "exact", head: true }) : { count: 0, error: null };
+  const hasMeters = Boolean(countError) || Boolean(count);
   const locale = pickLocale((await headers()).get("accept-language"));
 
   return (
@@ -44,7 +48,7 @@ export default async function RootLayout({
         <LocaleProvider locale={locale}>
           <InteractionMode />
           <AccountBoundary initialUserId={accountId} previewEnabled={process.env.NODE_ENV === "development" && process.env.PARITY_DESIGN_PREVIEW === "1"}>
-            <Header />
+            <Header hasMeters={hasMeters} />
             {children}
           </AccountBoundary>
         </LocaleProvider>

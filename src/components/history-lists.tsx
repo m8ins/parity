@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { activeRate, periodEnd } from '@/lib/calculations';
-import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionPayload, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionStorageKey, sendConditionDraft, type ConditionDraft } from '@/lib/condition-request';
 import { periodIsFinished } from '@/lib/billing-period';
 import { localToday, setupNumber } from '@/lib/meter-setup';
 import { formatDate } from '@/lib/date-utils';
@@ -13,8 +14,9 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './ui/input-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { useUnloadGuard } from './use-unload-guard';
 
-type Draft = { requestId: string; payload: ConditionPayload; values: ConditionValues };
+type Draft = ConditionDraft;
 const conditionNumber = (value: number, unit: string) => unit.startsWith('€') ? value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatReading(value);
 const dateLabel = (date: string) => formatDate(date, 'de-DE');
 const dayBefore = (date: string) => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
@@ -50,7 +52,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const prefix = useId();
-  const storageKey = `parity:conditions:${userId}:${contract.id}`;
+  const storageKey = conditionStorageKey(userId, contract.id);
   const fields = conditionFields.filter(field => isGas || field.key !== 'umrechnungsfaktor');
   const dirty = fields.some(({ key }) => values[key] !== baseline[key]) || date !== (target?.effective_from ?? defaultDate);
   const current = activeRate(rates, periodIsFinished(contract, today) ? dayBefore(contract.period_end!) : today);
@@ -63,12 +65,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     const frame = requestAnimationFrame(() => heading.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open, step, confirmClose, pendingDate]);
-  useEffect(() => {
-    if (!open || step === 'success' || !(dirty || uncertain || busy)) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, step, dirty, uncertain, busy]);
+  useUnloadGuard(open && step !== 'success' && (dirty || uncertain || busy));
 
   function begin(event: React.MouseEvent<HTMLButtonElement>, op: ConditionOperation = 'create', rate?: Rate) {
     opener.current = event.currentTarget;
@@ -122,27 +119,21 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     if (inFlight.current) return;
     if (!storageReadable) { setError('Der Wiederholschutz konnte nicht gelesen werden. Es wurde nichts gesendet. Prüfe den Sitzungsspeicher und öffne die Bearbeitung erneut.'); return; }
     const draft = request.current ?? { requestId: crypto.randomUUID(), payload: conditionPayload(contract, snapshot, operation, date, values, isGas, target?.id), values };
-    try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); }
-    catch { setError('Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher und versuche es erneut. Es wurde nichts gesendet.'); return; }
+    const repeat = uncertain;
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
-    try {
-      const result = await createClient().rpc('change_conditions', { p_request_id: draft.requestId, p_payload: draft.payload });
-      if (result.error) {
-        // A structured transaction rejection is known to have rolled back.
-        if (['22023', '23505', '42501', '40001', '28000', '22P02', '22008'].includes(result.error.code)) {
-          request.current = null; setUncertain(false); setConflict(true);
-          try { sessionStorage.removeItem(storageKey); } catch { /* retrying rejected request is safe */ }
-          setError(result.error.code === '40001' ? 'Die Konditionen oder der Zeitraum wurden inzwischen geändert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.' : 'Die Änderung wurde abgewiesen. Lade den aktuellen Stand und prüfe Datum, Berechtigung und Werte.');
-          return;
-        }
-        throw result.error;
-      }
-      if (!result.data?.confirmed || !Array.isArray(result.data.rates)) throw new Error('Keine Speicherbestätigung');
-      onChange(result.data.rates as Rate[]); setUncertain(false); setStep('success'); setRevisions([]);
-      try { sessionStorage.removeItem(storageKey); } catch { /* receipt allows safe recovery */ }
-    } catch {
-      setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag sicher.');
-    } finally { inFlight.current = false; setBusy(false); }
+    const result = await sendConditionDraft(createClient(), storageKey, draft);
+    inFlight.current = false; setBusy(false);
+    if (result.status === 'saved') { onChange(result.rates); setUncertain(false); setStep('success'); setRevisions([]); return; }
+    if (result.status === 'uncertain') { setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag sicher.'); return; }
+    // An unconfirmed request keeps its id until its outcome is known.
+    if (result.status === 'rejected' || !repeat) { request.current = null; setUncertain(false); }
+    if (result.status !== 'rejected') {
+      setError(result.status === 'storage' ? 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher und versuche es erneut. Es wurde nichts gesendet.'
+        : 'Eine frühere Änderung ist noch nicht bestätigt. Schließe die Bearbeitung und öffne sie erneut, um sie zu prüfen. Es wurde nichts gesendet.');
+      return;
+    }
+    setConflict(true);
+    setError(result.code === '40001' ? 'Die Konditionen oder der Zeitraum wurden inzwischen geändert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.' : 'Die Änderung wurde abgewiesen. Lade den aktuellen Stand und prüfe Datum, Berechtigung und Werte.');
   }
   async function reload() {
     if (inFlight.current) return;
@@ -190,7 +181,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   return <div className="conditions">
     <div className="condition-intro"><h2>{today < contract.period_start ? 'Noch nicht begonnen' : periodIsFinished(contract, today) ? 'Zum Zeitraumende' : 'Aktuell gültig'}</h2>
       {numbers(current)}
-      <Button onClick={event => begin(event)}>Konditionen ändern</Button>
+      <Button variant="outline" onClick={event => begin(event)}>Konditionen ändern</Button>
     </div>
     {duplicateDates.length > 0 && <p className="form-error" role="alert">Mehrdeutige Konditionen am {duplicateDates.map(dateLabel).join(', ')}. Die betroffenen Abschnitte werden nicht geschätzt. Prüfe die Historie und entferne den falschen Eintrag ausdrücklich.</p>}
     <details className="understand-section"><summary>Konditionshistorie ({rates.length})</summary>

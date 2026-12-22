@@ -1,65 +1,66 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { PeriodUnderstanding } from '../PeriodUnderstanding';
+import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import { ContractCard } from '../contract-card';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
-import type { ChartDataPoint } from '@/lib/calculations';
-const chart = vi.hoisted(() => vi.fn());
-vi.mock('../contract-chart', () => ({ ContractChart: (props: { data: ChartDataPoint[]; compact?: boolean; unit: string }) => {
-  chart(props); return <div role="img" aria-label="Verbrauchskurve" />;
-} }));
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
-beforeEach(() => chart.mockClear());
-const show = (scenario: string, compact = true) => {
-  const { meter, data } = understandingFixture(scenario), contract = data.contracts[0];
-  return render(<PeriodUnderstanding meter={meter} contract={contract} readings={data.readings} rates={data.ratesByContract[contract.id]} compact={compact} asOf={UNDERSTANDING_AS_OF} detailsHref={compact ? `/meter/${meter.id}?period=${contract.id}` : undefined} />);
+import type { Contract } from '@/lib/types';
+
+const show = (scenario: string, asOf = UNDERSTANDING_AS_OF, change: Partial<Contract> = {}) => {
+  const { meter, data } = understandingFixture(scenario);
+  const contracts = [{ ...data.contracts[0], ...change }, ...data.contracts.slice(1)];
+  return render(<ContractCard meter={meter} meterData={{ ...data, contracts }} asOf={asOf} />);
 };
-describe('Verbrauchsverlauf auf der Zählerkarte', () => {
-  it('zeigt die Kurve vor dem finanziellen Ergebnis und hält die Grafik außerhalb des Links bedienbar', () => {
+describe('Zähler-Card', () => {
+  it('beschreibt das Diagramm mit denselben Zahlen wie den Saldo', () => {
+    show('electricity');
+    expect(screen.getByRole('img', { name: /Die Abschläge decken .* €, das ergibt 62 € Nachzahlung/ })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '62 € Nachzahlung, gemessen an null' })).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ € empfohlen$/)).toBeVisible();
+  });
+  it('rät bei erwarteter Erstattung nicht zum Senken', () => {
+    show('gas');
+    expect(screen.getByText('Erstattung')).toBeVisible();
+    expect(screen.getByText('reicht')).toBeVisible();
+    expect(screen.queryByText(/empfohlen/)).toBeNull();
+  });
+  it('erklärt, wenn der Abschlag nicht mehr angepasst werden kann', () => {
+    show('electricity', '2026-12-10');
+    expect(screen.getByText('zu spät zum Anpassen')).toBeVisible();
+    expect(screen.queryByText(/empfohlen/)).toBeNull();
+  });
+  it('nennt einen gespeicherten späteren Abschlag, der zu niedrig ist', () => {
     const { meter, data } = understandingFixture('electricity');
-    render(<ContractCard meter={meter} meterData={data} onUpdate={vi.fn()} onReadingAdded={vi.fn()} onDelete={vi.fn()} />);
-    const graph = screen.getByRole('img', { name: 'Verbrauchskurve' });
-    const summary = screen.getByRole('link', { name: /Voraussichtlich.*Nachzahlung.*Einschätzung ansehen/ });
-    expect(graph.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(graph.closest('a')).toBeNull();
-    expect(summary).toHaveAttribute('href', `/meter/${meter.id}?period=${data.contracts[0].id}`);
-    expect(screen.getByRole('button', { name: 'Stand erfassen' })).toBeVisible();
+    const id = data.contracts[0].id, [first, current] = data.ratesByContract[id];
+    const recommended = Number(/^\d+/.exec(render(<ContractCard meter={meter} meterData={data} asOf="2026-09-15" />).getByText(/empfohlen$/).textContent!)![0]);
+    cleanup();
+    const next = { ...current, id: 'next', effective_from: '2026-10-01', abschlag: recommended };
+    const drop = { ...current, id: 'drop', effective_from: '2026-11-01', abschlag: 20 };
+    render(<ContractCard meter={meter} meterData={{ ...data, ratesByContract: { ...data.ratesByContract, [id]: [first, current, next, drop] } }} asOf="2026-09-15" />);
+    expect(screen.getByText('ab 1. November zu niedrig')).toBeVisible();
   });
-  it('verwendet in kompakter und großer Ansicht dieselben Verlaufs- und Prognosedaten', () => {
-    const compact = show('electricity');
-    const preview = chart.mock.calls.at(-1)![0];
-    expect(preview.compact).toBe(true);
-    compact.unmount();show('electricity', false);
-    const detail = chart.mock.calls.at(-1)![0];
-    expect(detail.data).toEqual(preview.data);
-    expect(detail.compact).toBeUndefined();
-    expect(preview.data.some((point: ChartDataPoint) => typeof point.actual === 'number')).toBe(true);
-    expect(preview.data.at(-1).date).toBe('2027-01-01T00:00:00.000Z');
-  });
-  it.each([true, false])('shows observed usage without an initial reading (compact=%s)', compact => {
+  it('rät bei einem später sinkenden Abschlag nicht zu weniger', () => {
     const { meter, data } = understandingFixture('electricity');
-    const contract = { ...data.contracts[0], period_start: '2026-11-01', period_end: '2027-11-01' };
-    const readings = [['2026-11-05', 100], ['2026-11-20', 190]].map(([date, value]) => ({ id: String(date), meter_id: meter.id, date: String(date), value: Number(value), created_at: '' }));
-    render(<PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={data.ratesByContract[contract.id]} compact={compact} asOf="2026-11-20" />);
-    expect(screen.getByText(/Verbrauch seit.*Davor unbekannt/)).toBeVisible();
-    expect(screen.queryByText(/nur die Hochrechnung sichtbar/)).toBeNull();
-    const points: ChartDataPoint[] = chart.mock.calls.at(-1)![0].data;
-    expect(points[0].actual).toBeNull();
-    expect(points.find(p => p.date.startsWith('2026-11-05'))?.actual).toBe(0);
-    expect(points.find(p => p.date.startsWith('2026-11-20'))?.actual).toBeCloseTo(90);
-    expect(points.at(-1)?.actual).toBeNull();
+    const id = data.contracts[0].id, [first, current] = data.ratesByContract[id];
+    const rates = [first, { ...current, abschlag: 200 }, { ...current, id: 'drop', effective_from: '2026-11-01', abschlag: 0 }];
+    render(<ContractCard meter={meter} meterData={{ ...data, ratesByContract: { ...data.ratesByContract, [id]: rates.map(rate => ({ ...rate, arbeitspreis: 45 })) } }} asOf="2026-09-15" />);
+    expect(screen.getByText('ab 1. November zu niedrig')).toBeVisible();
+    expect(screen.queryByText(/empfohlen/)).toBeNull();
   });
-  it.each(['none', 'one'])('erfindet bei %s keine Kurve und behält den konkreten nächsten Schritt', scenario => {
-    show(scenario);
+  it('fragt nach dem Jahresende nach der Abrechnung', () => {
+    show('electricity', '2027-01-05');
+    expect(screen.getByText('Ist die Abrechnung da?')).toBeVisible();
+    expect(screen.getByText('seit 31. Dezember vorbei')).toBeVisible();
+    expect(screen.getByText(/^Prognose \d+ € Nachzahlung$/)).toBeVisible();
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.getByText(/Ablesung|Zählerstände/)).toBeVisible();
-    expect(chart).not.toHaveBeenCalled();
   });
-  it('zeigt vorhandenen Verbrauch auch ohne Kostenprognose und konvertiert Gasgrafiken weiterhin in kWh', () => {
-    const missing = show('missing');
-    expect(screen.getByRole('img')).toBeVisible();
-    expect(screen.getByText(/Preise fehlen/)).toBeVisible();
-    missing.unmount();show('gas');
-    expect(chart.mock.calls.at(-1)![0].unit).toBe('kWh');
+  it('zeigt nach der Abrechnung das tatsächliche Ergebnis ohne Schätzung', () => {
+    show('electricity', '2027-02-01', { settlement_amount: -80 });
+    expect(screen.getByText('80 €')).toBeVisible();
+    expect(screen.getByText('abgerechnet')).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+  it.each([['none', 'Noch keine Ablesung'], ['one', 'Noch eine Ablesung fehlt'], ['missing', 'Preise fehlen']])('erfindet bei %s keinen Betrag', (scenario, title) => {
+    show(scenario);
+    expect(screen.getByText(title)).toBeVisible();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 });

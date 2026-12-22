@@ -67,7 +67,7 @@ describe('Meter Interactions', () => {
     });
 
     describe('Meter Detail', () => {
-        it('renders meter name and type', async () => {
+        it('renders the meter name as page title', async () => {
             const meter: Meter = {
                 id: 'm1',
                 user_id: 'u1',
@@ -105,8 +105,7 @@ describe('Meter Interactions', () => {
                 />
             );
 
-            await screen.findByText('Gas Zähler');
-            expect(screen.getByLabelText('Gas')).toBeInTheDocument();
+            expect(await screen.findByRole('heading', { level: 1, name: 'Gas Zähler' })).toBeVisible();
         });
     });
 });

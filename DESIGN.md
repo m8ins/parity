@@ -50,7 +50,7 @@ components:
 
 # Design System: Parity
 
-> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Der Code in `src/` zeigt noch das alte Design. Was dort implementiert ist und welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
+> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Auf dem Branch `redesign` ist es umgesetzt, mit den Werten in `src/app/foundation.tokens.css`. Welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
 >
 > Visuelle Fassung: [Parity Brand Guidelines](https://claude.ai/artifact/PKta2mgQrakFfwkASDGMAc)
 
@@ -74,8 +74,8 @@ Farben werden in OKLCH definiert. Gelb, Orange und Blau haben dasselbe Chroma (0
 | Linie | `oklch(92.5% 0 0)` | Trennt und umrandet |
 | Grund | `oklch(98.5% 0 0)` | Hintergrund |
 | Weiß | `oklch(100% 0 0)` | Cards und Eingaben |
-| Orange | `oklch(55% 0.16 40)` | Es reicht nicht: Nachzahlung oder Fehler |
-| Blau | `oklch(55% 0.16 260)` | Es kommt was zurück: Erstattung. Auch Fokusrahmen |
+| Orange | `oklch(55% 0.16 40)` | Es reicht nicht: Betrag der Nachzahlung oder Fehler |
+| Blau | `oklch(55% 0.16 260)` | Es kommt was zurück: Betrag der Erstattung. Auch Fokusrahmen |
 
 - Gelb kommt in der App nicht vor, sonst konkurriert es mit Orange und Blau.
 - Farbe steht nie allein. Das Wort „Nachzahlung“ oder „Erstattung“ ist immer dabei.
@@ -128,7 +128,9 @@ Zwei gleich große Balken, Kosten und Abschläge. Das Verhältnis ist 18 breit, 
 
 - **Hauptbutton:** schwarz mit hellem Text, höchstens einer pro Screen.
 - **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter abgetrennt der Abschlag. Reicht er, steht dort nur „reicht“. Reicht er nicht, steht daneben der Abschlag, mit dem das Jahr auf ±0 endet („115 € empfohlen“).
-- **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, gespeichert wird einmal am Ende.
+- **Saldo:** nur die große Zahl ist farbig, das Wort daneben bleibt schwarz. „Ausgeglichen“ und Zustände ohne Prognose sind neutral.
+- **Diagramm:** die Kosten als Kurve, gemessen durchgezogen, geschätzt gepunktet. Die Abschläge sind eine feine waagerechte Linie („Abschläge decken 936 €“). Endet die Kurve darunter, kommt Geld zurück. Beschriftet wird direkt an den Linien.
+- **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, zugeklappte sagen „Stand eintragen“. Gespeichert wird einmal am Ende, der Button nennt die Anzahl („1 von 4 Ständen speichern“).
 
 Dialoge, Fokus, Fehlerzustände und Speichern folgen den Verhaltensregeln in [`docs/design-bestand.md`](docs/design-bestand.md).
 
@@ -160,6 +162,5 @@ Don't:
 
 ## Offen
 
-- **Tokens:** `src/app/foundation.tokens.css` enthält noch die alten Werte. Nach der Umstellung ist wieder diese Datei die einzige Quelle für Werte.
 - **Dunkles Design:** nicht entworfen, es gilt nur Hell.
 - **Löschen und Speichererfolg:** haben noch keine eigene Farbregel.

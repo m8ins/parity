@@ -25,6 +25,8 @@ export interface ChartDataPoint {
   date: string;
   projected: number | null;
   actual: number | null;
+  // Cumulated costs, only meaningful while projectedYearlyCost is not null.
+  cost: number;
 }
 export interface MonthlyBreakdown {
   month: string;
@@ -291,7 +293,7 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
   const monthlyBreakdown: MonthlyBreakdown[] = [];
   // Observed consumption starts at the first reading in the period, never at an invented baseline.
   const emit = (day: number) => chartData.push({ date: new Date(day).toISOString(), projected: projectable ? consumption : null,
-    actual: day >= firstTime && day <= lastTime ? observed : null });
+    actual: day >= firstTime && day <= lastTime ? observed : null, cost });
   emit(start);
   let bucket: MonthlyBreakdown | undefined;
   for (let day = start; day < end; day += DAY) {

@@ -150,15 +150,14 @@ describe('dated condition management', () => {
     expect(screen.getByLabelText('Arbeitspreis')).toHaveValue('33,333');
     await review(); await save(); expect(rpc).toHaveBeenCalledTimes(2);
   });
-  it('updates the existing estimate and returns focus to Verstehen in the same period', async () => {
+  it('updates the existing estimate and returns focus to the meter in the same period', async () => {
     rpc.mockResolvedValue({ data: { confirmed: true, rates: [...rates, { ...rates[1], id: 'new', effective_from: '2026-11-16', arbeitspreis: 0 }] }, error: null });
     render(<ContractDetail initialMeter={fixture.meter} initialData={fixture.data} asOf="2026-11-16" />);
     const before = screen.getByRole('heading', { name: /Nachzahlung/ }).textContent;
-    await userEvent.click(screen.getByRole('tab', { name: 'Konditionen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preise und Abschlag' }));
     await open(); await edit('Arbeitspreis', '0'); await review(); await save();
     await userEvent.click(screen.getByRole('button', { name: 'Aktualisierte Einschätzung ansehen' }));
     expect(screen.getByRole('heading', { name: /Erstattung/ }).textContent).not.toBe(before);
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Verstehen' })).toHaveFocus());
-    expect(screen.getByText('Kosten und Abschlag').closest('details')).not.toHaveAttribute('open');
+    await waitFor(() => expect(screen.getByRole('button', { name: `${fixture.meter.name} umbenennen` })).toHaveFocus());
   });
 });

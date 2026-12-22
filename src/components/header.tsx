@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
@@ -12,11 +13,13 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ChevronDown, Lock, LogOut } from "lucide-react"
+import { CircleUserRound, Lock, LogOut } from "lucide-react"
 import { ProfileDialog } from "./profile-dialog"
 import type { User } from "@supabase/supabase-js"
 
-export function Header() {
+/** `hasMeters` decides whether there is anything to read yet. */
+export function Header({ hasMeters = false }: { hasMeters?: boolean }) {
+    const pathname = usePathname()
     const [user, setUser] = useState<User | null>(null)
     const [isProfileOpen, setIsProfileOpen] = useState(false)
     const [logoutPending, setLogoutPending] = useState(false)
@@ -47,26 +50,25 @@ export function Header() {
         finally { busy.current = false; setLogoutPending(false) }
     }
 
+    // Focused flows bring their own title and "Abbrechen".
+    if (pathname === "/ablesen" && user) return null
+
     return (
         <header className="parity-header">
-            <div className="">
-                <div className="flex items-center gap-2 font-bold text-xl">
-                    <Link href="/">Parity</Link>
-                </div>
+            <div>
+                <Link href="/" className="parity-wordmark" aria-label="Parity, zur Übersicht">Parity</Link>
 
                 {user && (
-                    <div className="account-area">
+                    <div className="parity-header-actions">
+                        {hasMeters && <Button asChild><Link href="/ablesen">Ablesen</Link></Button>}
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="account-trigger gap-2" aria-label="Konto öffnen">
-                                    <span className="text-sm font-normal">
-                                        {user.email}
-                                    </span>
-                                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                <Button variant="ghost" size="icon" className="account-trigger" aria-label="Konto öffnen">
+                                    <CircleUserRound aria-hidden="true" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Mein Konto</DropdownMenuLabel>
+                                <DropdownMenuLabel className="account-email">{user.email}</DropdownMenuLabel>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem disabled={logoutPending} onClick={() => setIsProfileOpen(true)}>
                                     <Lock className="mr-2 h-4 w-4" />
