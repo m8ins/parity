@@ -68,10 +68,10 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     if (!stored) return;
     if (stored.unsent) {
       // Nothing was sent: the input stays editable and goes out as a new request.
-      // On a later day "Zählerstand heute" is out of date and has to be read again.
-      const sameDay = stored.today === localToday();
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setValues(sameDay ? stored.values : { ...stored.values, reading_today: '' }); setStep(sameDay ? SUMMARY : SUMMARY - 1);
+      if (stored.today === localToday()) { setValues(stored.values); setStep(SUMMARY); }
+      // On a later day "Zählerstand heute" is out of date and has to be read again.
+      else { setValues({ ...stored.values, reading_today: '' }); setStep(SUMMARY - 1); }
       return;
     }
     draft.current = stored;
