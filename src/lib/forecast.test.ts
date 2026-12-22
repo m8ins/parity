@@ -43,14 +43,13 @@ describe('gas estimates across the seasons', () => {
     const summer = projectWithAllReadings(meter('gas'), current, monthly(2025, 3, usage.slice(0, 5)), [gas])!;
     expect(summer.projectedYearlyConsumption).toBeNull();
     expect(summer.recommendedMonthlyPayment).toBeNull();
-    expect(summer.observedConsumption).toBeCloseTo(430);
     expect(summer.chartData.every(point => point.projected === null)).toBe(true);
   });
   it('follows reduced usage when last year is only known as one total', () => {
     const annual = usage.reduce((sum, used) => sum + used, 0);
     const estimate = (factor: number) => projectWithAllReadings(meter('gas'), current,
       [reading('2024-04-01', 1000), ...monthly(2025, 3, usage.slice(0, 9).map(used => used * factor), 1000 + annual)], [gas])!;
-    const remaining = (factor: number) => estimate(factor).projectedYearlyConsumption! - estimate(factor).observedConsumption;
+    const remaining = (factor: number) => estimate(factor).projectedYearlyConsumption! - usage.slice(0, 9).reduce((sum, used) => sum + used * factor * 10, 0);
     expect(remaining(0.5)).toBeLessThan(remaining(1) * 0.8);
   });
   it('estimates a finished summer period whose closing reading is a few days early', () => {
@@ -89,8 +88,7 @@ describe('electricity estimates', () => {
   const current = period('2026-01-01', '2027-01-01');
   it('follows recent usage while keeping the measured part fixed', () => {
     const result = projectWithAllReadings(meter('electricity'), current, readings, [rate({})])!;
-    const remaining = (result.projectedYearlyConsumption! - result.observedConsumption) / 92;
-    expect(result.observedConsumption).toBeCloseTo(181 * 8 + 92 * 14);
+    const remaining = (result.projectedYearlyConsumption! - (181 * 8 + 92 * 14)) / 92;
     expect(remaining).toBeGreaterThan(11.8); // the plain average would be 10
     expect(remaining).toBeLessThan(14);
   });
@@ -98,8 +96,8 @@ describe('electricity estimates', () => {
     const history = monthly(2025, 0, [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].map(n => n * 10));
     const next = projectWithAllReadings(meter('electricity'), current, history, [rate({})])!;
     expect(next.projectedYearlyConsumption).toBeCloseTo(3650, 6);
-    expect(next.observedConsumption).toBe(0);
-    expect(next.monthlyBreakdown).toEqual([]);
+    expect(next.basis).toBe('earlier-years');
+    expect(projectWithAllReadings(meter('electricity'), current, readings, [rate({})])!.basis).toBe('annual-level');
   });
   it('repeats a seasonal year without scaling it by the latest season', () => {
     const daily = [13, 13, 11, 10, 8, 7, 7, 7, 9, 11, 12, 13];

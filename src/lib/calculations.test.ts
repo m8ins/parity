@@ -125,12 +125,10 @@ describe('calculateProjection', () => {
       new Date('2024-01-01T00:00:00.000Z').toISOString(),
     );
     expect(firstPoint.projected).toBe(0);
-    expect(firstPoint.actual).toBe(0);
 
     const secondPoint = result!.chartData[1];
     expect(secondPoint.projected).toBeGreaterThan(300);
     expect(secondPoint.projected).toBeLessThan(320);
-    expect(secondPoint.actual).toBeCloseTo(310, 0);
 
     vi.useRealTimers();
   });
@@ -188,47 +186,5 @@ describe('calculateProjection', () => {
       createRate(30, { abschlag: 1 }),
     ]);
     expect(underpaid?.difference).toBeLessThan(0);
-  });
-
-  it('calculates monthlyBreakdown correctly', () => {
-    const meter = createMeter('electricity');
-    const contract = createContract();
-    const readings = createReadings([
-      { date: '2024-01-01', value: 1000 },
-      { date: '2024-02-01', value: 1100 },
-      { date: '2024-03-01', value: 1200 },
-    ]);
-    const rate = createRate(30, { grundpreis: 10 });
-
-    const result = projectWithAllReadings(meter, contract, readings, [rate]);
-
-    expect(result?.monthlyBreakdown).toHaveLength(2);
-    expect(result?.monthlyBreakdown[0].consumption).toBeCloseTo(100);
-  });
-
-  it('keeps monthlyBreakdown inside the selected period when later readings exist', () => {
-    // Slice 3 intentionally replaces the old cross-period monthly table.
-    // The July reading belongs to the next period and cannot extend this one.
-    const meter = createMeter('electricity');
-    const contract = createContract('meter-1', {
-      period_start: '2025-07-01',
-    });
-    const readings = createReadings([
-      { date: '2025-07-01', value: 10000 },
-      { date: '2025-10-01', value: 10900 },
-      { date: '2026-01-01', value: 11800 },
-      { date: '2026-04-01', value: 12700 },
-      { date: '2026-07-04', value: 13600 }, // past billingYearEnd (2026-07-01)
-    ]);
-    const rate = createRate(30, { grundpreis: 10, effective_from: '2025-07-01' });
-
-    const result = projectWithAllReadings(meter, contract, readings, [rate]);
-
-    expect(result).not.toBeNull();
-    const julyEntry = result!.monthlyBreakdown.find((m) =>
-      m.month.startsWith('2026-07'),
-    );
-    expect(julyEntry).toBeUndefined();
-    expect(result!.monthlyBreakdown.every(m => m.end! <= '2026-07-01')).toBe(true);
   });
 });

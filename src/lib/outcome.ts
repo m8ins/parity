@@ -5,6 +5,7 @@ import type { ProjectionResult } from './calculations';
 import type { Contract, Meter, Rate, Reading } from './types';
 
 export const euro = (value: number) => `${Math.round(value).toLocaleString('de-DE')} €`;
+export const kwh = (value: number) => `${Math.round(value).toLocaleString('de-DE')} kWh`;
 /** Contract amounts keep their cents, whole euros stay short. */
 export const price = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })} €`;
 export const longDay = (date: string) => new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(date));

@@ -41,7 +41,6 @@ import {
   Plus,
   HandCoins,
 } from 'lucide-react';
-import { PeriodUnderstanding } from './PeriodUnderstanding';
 import { RateHistory } from '@/components/history-lists';
 import {
   Table,
@@ -163,7 +162,7 @@ export function ContractDetail({
   const hasSettlement = settlement !== null && settlement !== undefined;
 
   const today = asOf ?? localToday();
-  const title = { understand: 'Verbrauch und Berechnung', manage: 'Abrechnungsjahr', rates: 'Preise und Abschlag', readings: 'Ablesungen' };
+  const title = { manage: 'Abrechnungsjahr', rates: 'Preise und Abschlag', readings: 'Ablesungen' };
 
   return (
     <main className="parity-page detail-page">
@@ -204,9 +203,8 @@ export function ContractDetail({
       {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} returnFocus={() => menuButton.current?.focus()}
         onDeleted={() => { router.push('/'); router.refresh(); }} />}
 
-      {view === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} today={today}
+      {view === 'overview' && <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} ratesByContract={ratesByContract} today={today}
         onView={showView} onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }} />}
-      {view === 'understand' && <PeriodUnderstanding meter={meter} contract={contract} readings={readings} rates={rates} asOf={asOf} />}
       {view === 'manage' && <div>
           <div className="detail-toolbar">
         {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates}
