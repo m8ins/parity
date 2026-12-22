@@ -47,6 +47,17 @@ describe('Ablesen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(`Prüfe zuerst ${power.name}`);
     await waitFor(() => expect(field('Strom')).toHaveFocus());
     expect(rpc).not.toHaveBeenCalled();
+    await userEvent.type(field('Strom'), '0');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('bleibt ohne Verbindung auf der Seite, statt sie neu zu laden', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: new Error('offline') });
+    show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nicht alles wurde gespeichert.');
+    expect(field('Strom')).toHaveValue('24.500');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
   });
   it('nimmt nach Rückfrage auch den kleineren Stand eines ausgetauschten Zählers', async () => {
     show();

@@ -77,7 +77,10 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
 
   useUnloadGuard(dirty || busy);
 
-  const change = (id: string, patch: Partial<Row>) => setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
+  const change = (id: string, patch: Partial<Row>) => {
+    setMessage('');
+    setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
+  };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -116,7 +119,12 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
       failed ||= meter.id;
     }
     inFlight.current = false; setBusy(false);
-    if (failed) { setOpen(failed); setMessage('Nicht alles wurde gespeichert.'); router.refresh(); return; }
+    if (failed) {
+      setOpen(failed); setMessage('Nicht alles wurde gespeichert.');
+      // Without a connection, refreshing would leave the page and lose what is typed.
+      if (!drafts.current.size) router.refresh();
+      return;
+    }
     router.push(back); router.refresh();
   }
 
@@ -126,7 +134,7 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
         <label htmlFor="reading-date">Datum</label>
-        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => setDate(event.target.value)}
+        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => { setDate(event.target.value); setMessage(''); }}
           aria-invalid={!validDate.success} />
       </div>
       <Accordion type="single" collapsible value={open} onValueChange={id => { setOpen(id); requestAnimationFrame(() => inputs.current.get(id)?.focus()); }}>
