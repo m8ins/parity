@@ -44,6 +44,14 @@ describe('monthlyUsage', () => {
       expect(october.consumption).toBeCloseTo(300, 8);
     }
   });
+  it('does not mistake a replaced meter for a typing error', () => {
+    const highBefore = months([['2026-01-01', 0], ['2026-11-01', 3000], ['2026-12-01', 5], ['2027-01-01', 315]]);
+    expect(highBefore.reduce((sum, month) => sum + month.consumption!, 0)).toBeCloseTo(3310, 8);
+    const [first, old, fresh, last] = read([['2026-10-01', 100], ['2026-11-01', 300], ['2026-11-01', 0], ['2026-12-01', 320]])
+      .map((reading, i) => ({ ...reading, created_at: `2026-12-0${i + 1}T00:00:00Z` }));
+    const [november] = monthlyUsage(electricity, [period('p', '2026-01-01')], { p: [rate('p')] }, [first, old, fresh, last], today);
+    expect(november.consumption).toBeCloseTo(320, 8);
+  });
   it('says that days are missing when the meter was replaced within a month', () => {
     const [december] = months([['2026-12-01', 9000], ['2026-12-10', 9090], ['2026-12-20', 5], ['2027-01-01', 125]]);
     expect(december).toMatchObject({ coverage: 'gap', consumption: expect.closeTo(210, 8) });

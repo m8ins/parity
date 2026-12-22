@@ -126,13 +126,10 @@ function heatingShares({ shares, seasonal }: ReturnType<typeof usageProfile>) {
   return shares && seasonal ? shares.map(share => share > 1 / 12 ? share : 0) : Array<number>(12).fill(0);
 }
 
-/** Index of the first reading after a meter was replaced by one with a higher
- * value, or 0. Only intervals that begin before the period are judged, and only
- * against enough other usage: a gas winter is no outlier next to a summer. */
-function afterMeterJump(meter: Meter, history: Reading[], start: string): number {
+/** Length and usage per normal year of every interval between readings. */
+function intervalRates(meter: Meter, history: Reading[]) {
   const profile = usageProfile(meter), heating = heatingShares(profile);
-  const heatingNeeded = heating.reduce((sum, share) => sum + share, 0) * MIN_HEATING_SHARE;
-  const intervals = history.slice(1).map((reading, i) => {
+  return history.slice(1).map((reading, i) => {
     const from = Date.parse(history[i].date), to = Date.parse(reading.date);
     let weight = 0, heated = 0;
     for (let day = from; day < to; day += DAY) {
@@ -142,6 +139,14 @@ function afterMeterJump(meter: Meter, history: Reading[], start: string): number
     }
     return { days: (to - from) / DAY, heated, rate: weight > 0 ? (reading.value - history[i].value) / weight : 0 };
   });
+}
+
+/** Index of the first reading after a meter was replaced by one with a higher
+ * value, or 0. Only intervals that begin before the period are judged, and only
+ * against enough other usage: a gas winter is no outlier next to a summer. */
+function afterMeterJump(meter: Meter, history: Reading[], start: string): number {
+  const heatingNeeded = heatingShares(usageProfile(meter)).reduce((sum, share) => sum + share, 0) * MIN_HEATING_SHARE;
+  const intervals = intervalRates(meter, history);
   for (let i = intervals.length - 1; i >= 0; i--) {
     if (history[i].date >= start) continue;
     const others = intervals.filter((_, index) => index !== i);
@@ -346,26 +351,24 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
 // A reading this many days beside a month's start or end still separates the months:
 // only the few days between them are a guess, not the whole interval.
 const MONTH_BOUNDARY_DAYS = 3;
-/** Drops a mistyped reading: it breaks the order while the ones around it are in order.
- * After a replaced meter the values stay low, so both readings are kept. */
-function withoutOutliers(sorted: Reading[]): Reading[] {
-  const kept: Reading[] = [];
-  sorted.forEach((reading, i) => {
-    const last = kept.at(-1), before = kept.at(-2);
-    if (last && reading.value < last.value) {
-      if (sorted[i + 1]?.value >= last.value) return;
-      if (before && reading.value >= before.value) kept.pop();
-    }
-    kept.push(reading);
-  });
-  return kept;
+/** Drops a mistyped reading beside a falling one: usage up to it or away from it is
+ * far above every undisturbed interval. A replaced meter goes on at the usual rate,
+ * so its readings stay, and without enough other usage nothing is judged. */
+function withoutOutliers(meter: Meter, history: Reading[]): Reading[] {
+  const intervals = intervalRates(meter, history);
+  const falls = (i: number) => i >= 0 && i < intervals.length && history[i + 1].value < history[i].value;
+  const undisturbed = intervals.filter((_, i) => !falls(i - 1) && !falls(i) && !falls(i + 1));
+  const usual = Math.max(0, ...undisturbed.map(interval => interval.rate));
+  if (!usual || undisturbed.reduce((sum, interval) => sum + interval.days, 0) < MIN_COMPARISON_DAYS) return history;
+  const implausible = (i: number) => intervals[i]?.rate > usual * METER_JUMP;
+  return history.filter((_, i) => !(falls(i) && implausible(i - 1)) && !(falls(i - 1) && implausible(i)));
 }
 /** Usage and costs of every calendar month between readings, newest first and across
  * billing periods. Prices are those of the period a day belongs to. A falling
  * reading or a jump to a replaced meter is no usage, so those days are left out. */
 export function monthlyUsage(meter: Meter, contracts: Contract[], ratesByContract: Record<string, Conditions[]>, readings: Reading[], asOf: string): MonthlyUsage[] {
   // Old and new meter may be read on the same day; the later entry is the new one.
-  const history = withoutOutliers(distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0)
+  const history = withoutOutliers(meter, distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0)
     .sort((a, b) => a.created_at.localeCompare(b.created_at))));
   const { shares } = usageProfile(meter);
   const current = contracts.reduce((latest, { period_start }) => period_start > latest ? period_start : latest, '');
