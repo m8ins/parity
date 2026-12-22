@@ -126,34 +126,7 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .setup-summary dd { font-variant-numeric: lining-nums tabular-nums; }
 @media (max-width: 359px) { .meter-setup-dialog { padding-inline: var(--sys-gap-group); } }
 
-/* Slice 3: the selected billing period is the unit of understanding. */
-.understand { min-width: 0; padding-block: var(--sys-gap-group); }
-.understand h2 { font: var(--sys-font-section); font-weight: var(--ref-font-weight-medium); }
-.understand h3, .understand summary { font: var(--sys-font-body); font-weight: var(--ref-font-weight-medium); }
-.understand p { margin-block: var(--sys-gap-inline); max-width: 72ch; overflow-wrap: anywhere; }
-.understand-totals { margin-block: var(--sys-gap-group); }
-.understand-totals > div, .detail-page .understand-totals > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sys-gap-inline) var(--sys-gap-group); padding-block: var(--sys-gap-inline); border-bottom: 1px solid var(--sys-color-border-weak); }
-.understand-totals dt { color: var(--sys-color-content-secondary); }
-.understand-totals dd { text-align: right; margin-left: auto; font-weight: var(--ref-font-weight-medium); overflow-wrap: anywhere; }
 .understand-section { margin-top: var(--sys-gap-section); padding-top: var(--sys-gap-group); border-top: 1px solid var(--sys-color-border-weak); }
-.understand summary { cursor: pointer; padding-block: var(--sys-gap-group); }
-.understand summary:focus-visible { outline: 3px solid var(--sys-color-focus); outline-offset: 3px; }
-
-.understand-chart-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
-.understand-chart-canvas { min-width: 0; width: 100%; height: 16rem; }
-html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
-
-/* Understanding: answer first, chart second, supporting facts on demand. */
-.understand-result { margin-block: var(--sys-gap-group); }
-.understand-chart { margin-top: var(--sys-gap-section); }
-.understand-legend { display: flex; flex-wrap: wrap; gap: var(--sys-gap-group); margin-block: var(--sys-gap-inline); }
-.understand-legend span { display: inline-flex; align-items: center; gap: var(--sys-gap-inline); }
-.understand-legend span::before { content: ''; width: 1.5em; border-top: 2px solid var(--sys-color-chart-actual); }
-.understand-legend span + span::before { border-top-style: dashed; border-color: var(--sys-color-chart-projected); }
-.understand > details.understand-section { margin-top: 0; padding-top: 0; }
-
-.understand-result { padding: var(--sys-gap-group) var(--sys-gap-item); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); background: var(--sys-color-background-surface-1); }
-.understand-result .understand-outcome, .understand-result p { margin: 0; }
 
 /* Dated conditions: one protected task, existing foundation and controls. */
 .conditions, .condition-intro { display: grid; gap: var(--sys-gap-group); min-width: 0; }
@@ -208,11 +181,6 @@ html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--
 .period-details dt { display: flex; align-items: center; gap: var(--sys-gap-inline); }
 .period-details dd:has(button), .detail-end-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-gap-inline); }
 .detail-readings [data-slot=table-cell]:last-child { width: var(--sys-size-target-min); }
-.understand-views { margin-block: var(--sys-gap-group) var(--sys-gap-section); }
-.understand-view-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sys-gap-inline) var(--sys-gap-group); }
-.understand-view-toolbar .understand-legend { margin-block: 0; }
-.understand-views:has([data-view=monthly][data-state=active]) .understand-view-toolbar .understand-legend { display: none; }
-.understand-views .understand-chart { margin-top: 0; }
 @media (max-width: 639px) {
   .period-details > div { grid-template-columns: minmax(0, 1fr); }
 }
@@ -305,6 +273,19 @@ html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--
 .meter-answer > :first-child { flex: 999 1 26rem; min-width: 0; display: grid; gap: var(--sys-gap-section); }
 .meter-answer > .payment-trial { flex: 1 1 20rem; }
 .meter-answer-when, .meter-hint { color: var(--sys-color-content-secondary); max-width: 56ch; }
+.meter-usage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sys-gap-item); font-variant-numeric: var(--sys-numeric-variant); }
+.balance-chart + .meter-usage { margin-top: var(--sys-gap-item); }
+/* Title and close button stay in place while the months scroll. */
+.monthly-usage[data-slot=dialog-content] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.monthly-usage-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.monthly-usage-scroll:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: calc(-1 * var(--sys-focus-width)); }
+.monthly-usage table { width: 100%; font-variant-numeric: var(--sys-numeric-variant); }
+.monthly-usage th { font-weight: inherit; text-align: start; }
+.monthly-usage td { text-align: end; white-space: nowrap; padding-inline-start: var(--sys-gap-group); }
+.monthly-usage tbody :is(th, td) { padding-block: var(--sys-gap-inline); vertical-align: baseline; }
+.monthly-usage tr + tr :is(th, td) { border-top: var(--sys-border-width) solid var(--sys-color-border-weak); }
+.monthly-usage :is([scope=rowgroup], th span) { color: var(--sys-color-content-secondary); }
+.monthly-usage tbody + tbody [scope=rowgroup] { padding-top: var(--sys-gap-section); }
 .payment-trial { display: grid; gap: var(--sys-gap-inline); font-variant-numeric: var(--sys-numeric-variant); }
 .payment-row, .payment-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--sys-gap-item); }
 .payment-row p { color: var(--sys-color-content-secondary); }

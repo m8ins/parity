@@ -7,7 +7,6 @@ import { understandingFixture } from '@/lib/understanding-fixture';
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, from }) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
-vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Verbrauchsdiagramm</div> }));
 const fixture = understandingFixture();
 const contract = fixture.data.contracts[0];
 const rates = fixture.data.ratesByContract[contract.id];

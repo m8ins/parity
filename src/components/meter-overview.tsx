@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Balance, BalanceChart } from './balance-chart';
+import { kwh, MonthlyUsageDialog } from './monthly-usage';
 import { PaymentTrial } from './payment-trial';
 import { Button } from './ui/button';
 import { balanceWords, longDay, periodOutcome, price } from '@/lib/outcome';
-import { activeRate } from '@/lib/calculations';
+import { activeRate, monthlyUsage, usageProfile, type ProjectionResult } from '@/lib/calculations';
 import { formatDate } from '@/lib/date-utils';
 import { costSeries } from '@/lib/payment-plan';
 import { formatReading, readingUnit } from '@/lib/readings';
@@ -18,8 +19,14 @@ const settledYear = ({ period_start, period_end }: Contract) => {
   return !to || from === to || period_end === `${to}-01-01` ? from : `${from}/${to.slice(2)}`;
 };
 
-export function MeterOverview({ meter, contract, contracts, readings, rates, today, onView, onRates }: {
-  meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Rate[]; today: string;
+/** One sentence on what the remaining days are estimated from. */
+function basisText(basis: ProjectionResult['basis'], seasonal: boolean) {
+  if (basis === 'earlier-years') return 'Gerechnet mit deinem Verbrauch aus früheren Jahren, angepasst an den aktuellen.';
+  return `Gerechnet mit deinem bisherigen Verbrauch${seasonal ? ' und dem üblichen Jahresverlauf' : ''}.`;
+}
+
+export function MeterOverview({ meter, contract, contracts, readings, rates, ratesByContract, today, onView, onRates }: {
+  meter: Meter; contract: Contract | null; contracts: Contract[]; /** Newest first. */ readings: Reading[]; rates: Rate[]; ratesByContract: Record<string, Rate[]>; today: string;
   onView: (view: MeterView) => void; onRates: (rates: Rate[]) => void;
 }) {
   const [trial, setTrial] = useState<number | null>(null);
@@ -34,6 +41,9 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, tod
     ? costSeries(projection) : null;
   const rate = contract ? activeRate(rates, today < contract.period_start ? contract.period_start : today > lastDay ? lastDay : today) : undefined;
   const unit = readingUnit(meter.type);
+  const months = useMemo(() => monthlyUsage(meter, contracts, ratesByContract, readings, today), [meter, contracts, ratesByContract, readings, today]);
+  const annual = projection?.projectedYearlyConsumption ?? null;
+  const days = (Date.parse(lastDay) - Date.parse(outcome.start)) / 86_400_000 + 1;
   const latest = readings.slice(0, 3);
   const settled = contracts.filter(item => item.settlement_amount != null).slice(0, 3);
   const when = !contract ? '' : state === 'settled' ? `abgerechnet${contract.settlement_date ? ` am ${formatDate(contract.settlement_date, 'de-DE')}` : ''}`
@@ -56,9 +66,13 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, tod
           </>}
         </div>
         {state === 'finished' && <div><Button variant="outline" onClick={() => onView('manage')}>Abrechnung eintragen</Button></div>}
-        {projection && <div>
-          {series && <BalanceChart series={series} covered={projection.projectedYearlyCost! + balance!} />}
-          <button type="button" className="text-action text-action-quiet" onClick={() => onView('understand')}>Verbrauch und Berechnung</button>
+        {(series || annual !== null || months.length > 0) && <div>
+          {series && <BalanceChart series={series} covered={projection!.projectedYearlyCost! + balance!} />}
+          <div className="meter-usage">
+            {annual !== null && <p>{days === 365 || days === 366 ? 'Jahresverbrauch' : 'Verbrauch im Zeitraum'} {projection!.basis && 'ca. '}{kwh(annual)}</p>}
+            {months.length > 0 && <MonthlyUsageDialog months={months} />}
+          </div>
+          {state === 'forecast' && projection!.basis && <p className="meter-hint">{basisText(projection!.basis, usageProfile(meter).seasonal)}</p>}
         </div>}
       </div>
       {contract && plan && <PaymentTrial key={contract.id} meter={meter} contract={contract} rates={rates} plan={plan} amount={amount} onAmount={setTrial} onRates={onRates} />}

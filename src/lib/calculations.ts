@@ -14,25 +14,27 @@ export interface ProjectionResult {
   // When a new payment can apply, what is paid until then and the months left to
   // pay it. null: too late in the period, or payments are unknown.
   paymentChange: { from: string; paidBefore: number; monthsLeft: number } | null;
-  observedConsumption: number;
+  // What the days without readings are estimated from: the same dates of earlier
+  // years, or the measured annual level. null: every day is measured.
+  basis: 'earlier-years' | 'annual-level' | null;
   // Readings behind the estimate, including those before the period.
   basisStart: string;
   basisEnd: string;
   chartData: ChartDataPoint[];
-  monthlyBreakdown: MonthlyBreakdown[];
 }
 export interface ChartDataPoint {
   date: string;
   projected: number | null;
-  actual: number | null;
   // Cumulated costs, only meaningful while projectedYearlyCost is not null.
   cost: number;
 }
-export interface MonthlyBreakdown {
-  month: string;
-  end?: string;
-  consumption: number;
-  cost: number | null;
+export interface MonthlyUsage {
+  /** First covered day. */ from: string;
+  /** Day after the last covered one. */ to: string;
+  /** False when readings cover only a part of the calendar month. */ complete: boolean;
+  /** In kWh; null: the gas factor is unknown for some of the days. */ consumption: number | null;
+  /** With the share of the base price; null: a price is unknown for some of the days. */ cost: number | null;
+  /** No reading close to its start or end, so its share of a longer interval is a guess. */ estimated: boolean;
 }
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -160,6 +162,23 @@ function usableHistory(meter: Meter, readings: Reading[], start: string, until: 
   return history.slice(afterMeterJump(meter, history, start));
 }
 
+/** Usage per day in meter units between readings: each interval keeps its measured
+ * total, shared out by the monthly weights. Intervals that `skip` names have none. */
+function measuredDays(history: Reading[], weight: (time: number) => number, skip: (index: number) => boolean = () => false) {
+  const measured = new Map<number, { usage: number; interval: number }>();
+  for (let i = 1; i < history.length; i++) {
+    if (skip(i)) continue;
+    const from = Date.parse(history[i - 1].date), to = Date.parse(history[i].date);
+    const used = history[i].value - history[i - 1].value, interval = (to - from) / DAY;
+    let intervalWeight = 0;
+    for (let day = from; day < to; day += DAY) intervalWeight += weight(day);
+    for (let day = from; day < to; day += DAY) {
+      measured.set(day, { usage: intervalWeight > 0 ? used * weight(day) / intervalWeight : used / interval, interval });
+    }
+  }
+  return measured;
+}
+
 /** Daily usage in meter units. Measured days keep their measured total. Other days
  * repeat the same date of the previous year, or, without one, share out the
  * measured annual level by monthly weight. Current usage then scales them. A month
@@ -169,16 +188,7 @@ function usageModel(meter: Meter, history: Reading[]) {
   const weight = (time: number) => dayWeight(shares, time);
   const heating = heatingShares(profile);
 
-  const measured = new Map<number, { usage: number; interval: number }>();
-  for (let i = 1; i < history.length; i++) {
-    const from = Date.parse(history[i - 1].date), to = Date.parse(history[i].date);
-    const used = history[i].value - history[i - 1].value, interval = (to - from) / DAY;
-    let intervalWeight = 0;
-    for (let day = from; day < to; day += DAY) intervalWeight += weight(day);
-    for (let day = from; day < to; day += DAY) {
-      measured.set(day, { usage: intervalWeight > 0 ? used * weight(day) / intervalWeight : used / interval, interval });
-    }
-  }
+  const measured = measuredDays(history, weight);
   const last = Date.parse(history[history.length - 1].date);
   const recentStart = Math.max(Date.parse(history[0].date), last - 365 * DAY);
   let recentUsage = 0, recentWeight = 0, heatingMeasured = 0;
@@ -231,11 +241,11 @@ function usageModel(meter: Meter, history: Reading[]) {
   const yearlyScale = scale(yearly), levelScale = scale(level);
   const levelKnown = heatingMeasured >= heatingTotal * MIN_HEATING_SHARE;
   /** `uncertain`: needs the annual level, but too little heating is measured. */
-  return (time: number): { usage: number; weight: number; uncertain: boolean } => {
+  return (time: number): { usage: number; weight: number; uncertain: boolean; source: 'measured' | 'earlier-years' | 'annual-level' } => {
     const known = measured.get(time), before = previous(time);
-    if (known) return { usage: known.usage, weight: weight(time), uncertain: false };
-    if (before) return { usage: before.usage * yearlyScale, weight: weight(time), uncertain: false };
-    return { usage: annual * weight(time) * levelScale, weight: weight(time), uncertain: !levelKnown };
+    if (known) return { usage: known.usage, weight: weight(time), uncertain: false, source: 'measured' };
+    if (before) return { usage: before.usage * yearlyScale, weight: weight(time), uncertain: false, source: 'earlier-years' };
+    return { usage: annual * weight(time) * levelScale, weight: weight(time), uncertain: !levelKnown, source: 'annual-level' };
   };
 }
 
@@ -249,7 +259,7 @@ function nextPaymentChange(start: string, asOf: string): string {
 }
 
 /** Measured usage stays fixed and only the remaining days are estimated, see
- * usageModel. Observed values interpolate linearly between readings in the period.
+ * usageModel.
  * Monthly prices/payments are prorated annually by day. UTC calendar days avoid DST.
  * End is exclusive for charges, inclusive ONLY for the closing meter reading.
  * No rates are backdated and missing money values remain null.
@@ -265,38 +275,23 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
   const usage = usageModel(meter, history);
   if (!usage) return null;
   const samples = history.filter(r => r.date >= period.start);
-  const observable = samples.length > 1;
-  const firstTime = observable ? Date.parse(samples[0].date) : NaN;
-  const lastTime = observable ? Date.parse(samples[samples.length - 1].date) : NaN;
-  const estimateReading = (time: number): number | null => {
-    if (!(time >= firstTime && time <= lastTime)) return null;
-    const index = samples.findIndex(r => Date.parse(r.date) >= time);
-    const after = samples[index];
-    if (Date.parse(after.date) === time) return after.value;
-    const before = samples[index - 1];
-    return before.value + (after.value - before.value) *
-      (time - Date.parse(before.date)) / (Date.parse(after.date) - Date.parse(before.date));
-  };
   // A few uncertain days, such as a closing reading taken early, do not matter.
   let totalWeight = 0, uncertainWeight = 0;
+  const estimatedWeight = { 'earlier-years': 0, 'annual-level': 0 };
   for (let day = start; day < end; day += DAY) {
-    const { weight, uncertain } = usage(day);
+    const { weight, uncertain, source } = usage(day);
     totalWeight += weight;
+    if (source !== 'measured') estimatedWeight[source] += weight;
     if (uncertain) uncertainWeight += weight;
   }
   const projectable = uncertainWeight <= totalWeight * MAX_UNKNOWN_SHARE;
   const adjustFrom = nextPaymentChange(period.start, asOf);
   let consumption = 0, cost = 0, payments = 0;
   let paidBefore = 0, monthsLeft = 0;
-  let observed = 0;
   let costsKnown = true, paymentsKnown = true;
   const chartData: ChartDataPoint[] = [];
-  const monthlyBreakdown: MonthlyBreakdown[] = [];
-  // Observed consumption starts at the first reading in the period, never at an invented baseline.
-  const emit = (day: number) => chartData.push({ date: new Date(day).toISOString(), projected: projectable ? consumption : null,
-    actual: day >= firstTime && day <= lastTime ? observed : null, cost });
+  const emit = (day: number) => chartData.push({ date: new Date(day).toISOString(), projected: projectable ? consumption : null, cost });
   emit(start);
-  let bucket: MonthlyBreakdown | undefined;
   for (let day = start; day < end; day += DAY) {
     const date = new Date(day), dateIso = iso(day);
     const rate = activeRate(rates, dateIso);
@@ -316,20 +311,6 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
       payments += paid;
       if (dateIso < adjustFrom) paidBefore += paid;
     } else paymentsKnown = false;
-
-    const before = estimateReading(day), after = estimateReading(day + DAY);
-    if (before !== null && after !== null) {
-      const used = (after - before) * factor;
-      observed += used;
-      if (!bucket || bucket.month.slice(0, 7) !== dateIso.slice(0, 7)) {
-        bucket = { month: dateIso, end: iso(day + DAY), consumption: 0, cost: 0 };
-        monthlyBreakdown.push(bucket);
-      }
-      bucket.end = iso(day + DAY);
-      bucket.consumption += used;
-      bucket.cost = priceKnown && bucket.cost !== null
-        ? bucket.cost + base * monthlyPart + used * price / 100 : null;
-    }
     const next = day + DAY;
     if (next === end || new Date(next).getUTCDate() === 1 || samples.some(r => r.date === iso(next))) emit(next);
   }
@@ -347,8 +328,45 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     // Rounded up, so the only buffer is less than one euro per remaining month.
     recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
     paymentChange,
-    observedConsumption: observed,
+    basis: Math.max(...Object.values(estimatedWeight)) === 0 ? null
+      : estimatedWeight['earlier-years'] >= estimatedWeight['annual-level'] ? 'earlier-years' : 'annual-level',
     basisStart: history[0].date, basisEnd: lastReading.date,
-    chartData, monthlyBreakdown,
+    chartData,
   };
+}
+
+// A reading this many days beside a month's start or end still separates the months:
+// only the few days between them are a guess, not the whole interval.
+const MONTH_BOUNDARY_DAYS = 3;
+/** Usage and costs of every calendar month between readings, newest first and across
+ * billing periods. Prices are those of the period a day belongs to. A falling
+ * reading or a jump to a replaced meter is no usage, so those days are left out. */
+export function monthlyUsage(meter: Meter, contracts: Contract[], ratesByContract: Record<string, Conditions[]>, readings: Reading[], asOf: string): MonthlyUsage[] {
+  const history = distinctReadings(readings.filter(r => r.date <= asOf && Number.isFinite(r.value) && r.value >= 0));
+  const { shares } = usageProfile(meter);
+  const current = contracts.reduce((latest, { period_start }) => period_start > latest ? period_start : latest, '');
+  const jump = afterMeterJump(meter, history, current);
+  const days = measuredDays(history, time => dayWeight(shares, time), i => i === jump || history[i].value < history[i - 1].value);
+  const nearReading = (date: string) => history.some(r => Math.abs(Date.parse(r.date) - Date.parse(date)) <= MONTH_BOUNDARY_DAYS * DAY);
+  const months = new Map<string, MonthlyUsage & { days: number }>();
+  for (const [time, { usage }] of [...days].sort(([a], [b]) => a - b)) {
+    const date = iso(time), key = date.slice(0, 7);
+    const contract = contracts.find(c => c.period_start <= date && (!c.period_end || date < c.period_end));
+    const rate = contract && activeRate(ratesByContract[contract.id] ?? [], date);
+    const factor = meter.type === 'gas' ? rate?.umrechnungsfaktor : 1;
+    const used = factor && Number.isFinite(factor) && factor > 0 ? usage * factor : null;
+    const cost = used !== null && knownAmount(rate?.grundpreis) && knownAmount(rate?.arbeitspreis)
+      ? rate.grundpreis * 12 / daysInYear(new Date(time)) + used * rate.arbeitspreis / 100 : null;
+    const month = months.get(key) ?? { from: date, to: date, complete: false, consumption: 0, cost: 0, estimated: false, days: 0 };
+    month.to = iso(time + DAY);
+    month.days++;
+    month.consumption = used === null || month.consumption === null ? null : month.consumption + used;
+    month.cost = cost === null || month.cost === null ? null : month.cost + cost;
+    months.set(key, month);
+  }
+  return [...months].reverse().map(([key, { days: covered, ...month }]) => {
+    const [year, number] = key.split('-').map(Number);
+    return { ...month, complete: covered === new Date(Date.UTC(year, number, 0)).getUTCDate(),
+      estimated: !nearReading(month.from) || !nearReading(month.to) };
+  });
 }
