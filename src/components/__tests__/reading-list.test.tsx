@@ -51,13 +51,20 @@ describe('Ablesen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
   it('bleibt ohne Verbindung auf der Seite, statt sie neu zu laden', async () => {
-    getUser.mockResolvedValue({ data: { user: null }, error: new Error('offline') });
+    getUser.mockResolvedValue({ data: { user: null }, error: { name: 'AuthRetryableFetchError' } });
     show();
     await userEvent.type(field('Strom'), '24.500'); await save();
     expect(await screen.findByRole('alert')).toHaveTextContent('Nicht alles wurde gespeichert.');
     expect(field('Strom')).toHaveValue('24.500');
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2));
     expect(refresh).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+  });
+  it('lädt nach abgelaufener Sitzung neu, damit die Anmeldung erscheint', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { name: 'AuthSessionMissingError' } });
+    show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
   it('nimmt nach Rückfrage auch den kleineren Stand eines ausgetauschten Zählers', async () => {
     show();

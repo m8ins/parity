@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isConnectionError } from '@/lib/access';
 import { noCheck, readingChecker } from '@/lib/reading-check';
 import { discardReadingDraft, loadReadingDraft, sendReading, type ReadingDraft } from '@/lib/reading-request';
 import { longDay } from '@/lib/outcome';
@@ -122,7 +123,9 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     if (failed) {
       setOpen(failed); setMessage('Nicht alles wurde gespeichert.');
       // Without a connection, refreshing would leave the page and lose what is typed.
-      if (!drafts.current.size) router.refresh();
+      // An ended session does need it: the refreshed page asks to sign in again.
+      const { error } = await client.auth.getUser();
+      if (!isConnectionError(error)) router.refresh();
       return;
     }
     router.push(back); router.refresh();
