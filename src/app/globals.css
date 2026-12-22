@@ -277,7 +277,7 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .balance-chart + .meter-usage { margin-top: var(--sys-gap-item); }
 /* Title and close button stay in place while the months scroll. */
 .monthly-usage[data-slot=dialog-content] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.monthly-usage-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.monthly-usage-scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; }
 .monthly-usage-scroll:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: calc(-1 * var(--sys-focus-width)); }
 .monthly-usage table { width: 100%; font-variant-numeric: var(--sys-numeric-variant); }
 .monthly-usage th { font-weight: inherit; text-align: start; }
