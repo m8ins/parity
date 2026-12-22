@@ -308,8 +308,9 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     if (priceKnown) cost += rate.grundpreis * monthlyPart + daily * rate.arbeitspreis / 100;
     else costsKnown = false;
     if (rate && Number.isFinite(rate.abschlag) && rate.abschlag >= 0) {
-      payments += rate.abschlag * monthlyPart;
-      if (dateIso < adjustFrom) paidBefore += rate.abschlag * monthlyPart;
+      const paid = rate.abschlag * monthlyPart;
+      payments += paid;
+      if (dateIso < adjustFrom) paidBefore += paid;
     } else paymentsKnown = false;
 
     const before = estimateReading(day), after = estimateReading(day + DAY);
@@ -329,18 +330,18 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     if (next === end || new Date(next).getUTCDate() === 1 || samples.some(r => r.date === iso(next))) emit(next);
   }
   const costKnown = costsKnown && projectable;
-  const difference = costKnown && paymentsKnown ? payments - cost : null;
+  // Less than half a cent reads as 0,00 €, so it counts as even everywhere.
+  const balance = Math.abs(payments - cost) < 0.005 ? 0 : payments - cost;
+  const difference = costKnown && paymentsKnown ? balance : null;
   const paymentChange = paymentsKnown && end - Date.parse(adjustFrom) >= MIN_DAYS_TO_ADJUST * DAY
     ? { from: adjustFrom, paidBefore, monthsLeft } : null;
-  // Below half a cent the result already reads as even.
-  const shortfall = difference !== null && difference <= -0.005;
   return {
     projectedYearlyConsumption: projectable ? consumption : null,
     projectedYearlyCost: costKnown ? cost : null,
     currentYearlyPayment: paymentsKnown ? payments : null,
     difference,
     // Rounded up, so the only buffer is less than one euro per remaining month.
-    recommendedMonthlyPayment: shortfall && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
+    recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? Math.ceil((cost - paidBefore) / monthsLeft - 1e-9) : null,
     paymentChange,
     observedConsumption: observed,
     basisStart: history[0].date, basisEnd: lastReading.date,

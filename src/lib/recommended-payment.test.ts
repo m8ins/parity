@@ -12,7 +12,7 @@ const rate = (abschlag: number, effective_from = '2025-01-01'): Rate =>
 const reading = (date: string): Reading =>
   ({ id: date, meter_id: meter.id, date, value: 1000 + (Date.parse(date) - Date.parse('2025-01-01')) / 86400000 * 10, created_at: '' });
 const project = (asOf: string, rates: Rate[], contract = year) =>
-  calculateProjection(meter, contract, [reading('2025-01-01'), reading(asOf < '2025-02-01' ? '2025-01-31' : asOf)], rates, asOf < '2025-02-01' ? '2025-01-31' : asOf)!;
+  calculateProjection(meter, contract, [reading('2025-01-01'), reading(asOf)], rates, asOf)!;
 
 describe('recommended monthly payment', () => {
   it('spreads the costs still open over the months from the next first of month', () => {
@@ -28,7 +28,7 @@ describe('recommended monthly payment', () => {
     for (const asOf of ['2025-01-31', '2025-03-10', '2025-06-15', '2025-10-31', '2025-11-20']) {
       const { recommendedMonthlyPayment: amount, paymentChange } = project(asOf, [rate(80)]);
       const followed = project(asOf, [rate(80), rate(amount!, paymentChange!.from)]);
-      expect(followed.difference).toBeGreaterThanOrEqual(-0.005);
+      expect(followed.difference).toBeGreaterThanOrEqual(0);
       expect(followed.difference).toBeLessThan(12);
       expect(followed.recommendedMonthlyPayment).toBeNull();
     }

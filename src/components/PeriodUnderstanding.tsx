@@ -47,6 +47,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
   const result = calculateProjection(meter, contract, readings, rates, today);
   const settlement = contract.settlement_amount;
   const hasSettlement = settlement != null;
+  const adjustable = !completed && !hasSettlement;
   const difference = result?.difference;
   const outcomeValue = hasSettlement ? settlement! : difference;
   const resultClass = `understand-result ${outcomeValue == null || outcomeValue === 0 ? 'understand-result-neutral' : outcomeValue < 0 ? 'understand-result-due' : 'understand-result-refund'}`;
@@ -101,8 +102,8 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, compact 
           <div><dt>Hinterlegte Abschläge</dt><dd>{result.currentYearlyPayment === null ? 'Nicht hinterlegt' : money(result.currentYearlyPayment)}</dd></div>
           <div><dt>Hochgerechneter Verbrauch</dt><dd>{result.projectedYearlyConsumption === null ? 'Nicht berechenbar' : `${quantity(result.projectedYearlyConsumption)} kWh`}</dd></div>
           {hasSettlement && difference != null && <div><dt>Prognose</dt><dd>{outcome(difference)}</dd></div>}
-          {!completed && !hasSettlement && result.recommendedMonthlyPayment !== null && <div><dt>Empfohlener Abschlag ab {date(result.paymentChange!.from)}</dt><dd>{result.recommendedMonthlyPayment.toLocaleString('de-DE')} € / Monat</dd></div>}
-          {!completed && !hasSettlement && difference != null && difference >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
+          {adjustable && result.paymentChange && result.recommendedMonthlyPayment !== null && <div><dt>Empfohlener Abschlag ab {date(result.paymentChange.from)}</dt><dd>{quantity(result.recommendedMonthlyPayment)} € / Monat</dd></div>}
+          {adjustable && difference != null && difference >= 0 && <div><dt>Dein Abschlag</dt><dd>Reicht voraussichtlich</dd></div>}
         </dl>
         <p className="text-sm text-muted-foreground">Für den gesamten Zeitraum gerechnet, mit den hinterlegten Abschlägen. Tatsächliche Zahlungen sind nicht erfasst.</p>
       </details>}
