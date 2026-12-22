@@ -66,12 +66,16 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   useEffect(() => {
     const stored = loadSetupDraft(userId);
     if (!stored) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setValues(stored.values); setStep(SUMMARY);
-    // Nothing was sent: the input stays editable and goes out as a new request.
-    if (stored.unsent) return;
+    if (stored.unsent) {
+      // Nothing was sent: the input stays editable and goes out as a new request.
+      // On a later day "Zählerstand heute" is out of date and has to be read again.
+      const sameDay = stored.today === localToday();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setValues(sameDay ? stored.values : { ...stored.values, reading_today: '' }); setStep(sameDay ? SUMMARY : SUMMARY - 1);
+      return;
+    }
     draft.current = stored;
-    setToday(stored.today); setFailure('uncertain');
+    setValues(stored.values); setToday(stored.today); setStep(SUMMARY); setFailure('uncertain');
   }, [userId]);
 
   // The browser's back button leads to the previous step instead of losing the input.

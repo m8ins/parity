@@ -97,6 +97,20 @@ describe('MeterSetup', () => {
     render(<MeterSetup userId="u1" />);
     expect(screen.getByText('1 von 3')).toBeVisible();
   });
+  it('asks for today\'s reading again when unsent input is restored on a later day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T20:00:00Z') });
+    try {
+      getUser.mockResolvedValueOnce({ data: { user: null }, error: new Error('expired') });
+      const { unmount } = render(<MeterSetup userId="u1" />);
+      toSummary(); click('Speichern');
+      await screen.findByRole('alert');
+      unmount();
+      vi.setSystemTime(new Date('2026-12-22T08:00:00Z'));
+      render(<MeterSetup userId="u1" />);
+      expect(screen.getByLabelText('Zählerstand heute')).toHaveValue('');
+      expect(screen.getByLabelText('Zählerstand zu Beginn')).toHaveValue('22.118');
+    } finally { vi.useRealTimers(); }
+  });
   it('lets rejected input be corrected and sends it as a new request', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '22023' } });
     render(<MeterSetup userId="u1" />);
