@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addOneYear } from './contracts';
 import { periodOutcome, type PeriodOutcome } from './outcome';
-import { rejectedConditionCodes } from './condition-request';
+import { rejectedWriteCodes } from './condition-request';
 import { readingSchema } from './readings';
 import { ELECTRICITY_WEIGHTS, GAS_WEIGHTS, type MeterType } from './types';
 
@@ -32,6 +32,9 @@ export function setupNumber(value: string) {
   const result = readingSchema.shape.value.safeParse(value);
   return result.success ? result.data : NaN;
 }
+
+/** Empty = unknown, never 0. */
+export const optionalNumber = (value: string) => value.trim() ? setupNumber(value) : null;
 
 /** A price below one cent is one typed in euros. */
 export function centPriceError(value: string) {
@@ -79,10 +82,9 @@ export function setupOutcome(values: SetupValues, today: string): PeriodOutcome 
 }
 
 function setupPayload(values: SetupValues, today: string) {
-  const known = (value: string) => value.trim() ? setupNumber(value) : null;
   return { name: values.name.trim(), type: values.type, provider: values.provider.trim(), starts_on: values.start,
-    grundpreis: known(values.grundpreis), arbeitspreis: known(values.arbeitspreis), abschlag: known(values.abschlag),
-    umrechnungsfaktor: values.type === 'gas' ? known(values.umrechnungsfaktor) : 1, expected_usage: known(values.expected_usage),
+    grundpreis: optionalNumber(values.grundpreis), arbeitspreis: optionalNumber(values.arbeitspreis), abschlag: optionalNumber(values.abschlag),
+    umrechnungsfaktor: values.type === 'gas' ? optionalNumber(values.umrechnungsfaktor) : 1, expected_usage: optionalNumber(values.expected_usage),
     readings: setupReadings(values, today) };
 }
 
@@ -125,7 +127,7 @@ export async function sendSetup(client: SupabaseClient, userId: string, draft: S
   } catch { return unsent(); }
   try {
     const { data: meterId, error } = await client.rpc('create_meter', { p_request_id: draft.requestId, p_payload: setupPayload(draft.values, draft.today) });
-    if (error && rejectedConditionCodes.includes(error.code)) { forgetSetupDraft(userId); return { status: 'rejected' }; }
+    if (error && rejectedWriteCodes.includes(error.code)) { forgetSetupDraft(userId); return { status: 'rejected' }; }
     if (error || !meterId) return { status: 'uncertain' };
     forgetSetupDraft(userId);
     return { status: 'saved' };

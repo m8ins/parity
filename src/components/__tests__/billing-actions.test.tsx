@@ -5,7 +5,7 @@ import { BillingSettlement } from '../BillingSettlement';
 import { BillingContinuation } from '../BillingContinuation';
 import { understandingFixture } from '@/lib/understanding-fixture';
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { getUser: async () => ({ data: { user: { id: '10000000-0000-4000-8000-000000000001' } }, error: null }) } }) }));
 const fixture = understandingFixture();
 const period = fixture.data.contracts[0];
 const rates = fixture.data.ratesByContract[period.id], entries = fixture.data.entriesByContract[period.id];

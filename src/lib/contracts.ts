@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inclusiveEnd } from "./billing-period";
 import { monthYear } from "./outcome";
-import { yearConditions, yearEntries, type BillingYear, type ContractPrice, type SupplyContract, type YearGasFactor, type YearPayment } from "./split-model";
+import { toContract } from "./billing-year";
+import { contractOn, yearConditions, yearEntries, type BillingYear, type ContractPrice, type SupplyContract, type YearGasFactor, type YearPayment } from "./split-model";
 import type { Contract, Meter, Reading, MeterData } from "./types";
 
 type StoredContract = SupplyContract & { contract_prices: ContractPrice[] };
@@ -13,11 +14,10 @@ export function meterData(gas: boolean, supplies: StoredContract[], years: Store
   const prices = supplies.flatMap(supply => supply.contract_prices);
   const each = <T,>(join: (year: StoredYear, newest: boolean) => T) => Object.fromEntries(sorted.map((year, index) => [year.id, join(year, index === 0)]));
   return {
-    contracts: sorted.map(year => ({
-      id: year.id, meter_id: year.meter_id, period_start: year.starts_on, period_end: year.ends_before ?? undefined,
-      provider: supplies.find(supply => supply.starts_on <= year.starts_on && (!supply.ends_before || year.starts_on < supply.ends_before))?.provider ?? undefined,
-      settlement_amount: year.settlement_amount ?? undefined, settlement_date: year.settlement_date ?? undefined, expected_usage: year.expected_usage ?? undefined,
-    })),
+    contracts: sorted.map(year => {
+      const supply = contractOn(supplies, year.starts_on);
+      return toContract({ id: year.id, meter_id: year.meter_id, supply_id: supply?.id }, { ...year, provider: supply?.provider ?? null });
+    }),
     ratesByContract: each((year, newest) => yearConditions(year, supplies, prices, year.year_payments, year.year_gas_factors, gas, newest)),
     entriesByContract: each((year, newest) => yearEntries(year, supplies, prices, year.year_payments, year.year_gas_factors, newest)),
     readings,

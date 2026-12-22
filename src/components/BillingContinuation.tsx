@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Contract, Meter, MeterData, Conditions, ValueEntry } from '@/lib/types';
 import { continuationErrors, continuationPayload, type ContinuationInput, type ContinuationPayload } from '@/lib/billing-actions';
 import { activeRate } from '@/lib/calculations';
-import { rejectedConditionCodes } from '@/lib/condition-request';
+import { saveNext } from '@/lib/settle-year';
 import { conditionFields, conditionValues, kindNames, laterEntries, type ConditionValues } from '@/lib/conditions';
 import { inclusiveEnd, shiftDate } from '@/lib/billing-period';
 import { formatDate } from '@/lib/date-utils';
@@ -74,10 +74,8 @@ export function BillingContinuation({ meter, period, contracts, rates, entries, 
   function next(event: React.FormEvent) {
     event.preventDefault();
     if (step === 'dates') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(input.start) || Number.isNaN(Date.parse(input.start)) || new Date(input.start).toISOString().slice(0, 10) !== input.start || input.start <= snapshot.period.period_start) { setError('Der Beginn muss ein gültiger Tag nach dem bisherigen Zeitraumstart sein.'); return; }
-      if (input.end && (!/^\d{4}-\d{2}-\d{2}$/.test(input.end) || Number.isNaN(Date.parse(input.end)) || new Date(input.end).toISOString().slice(0, 10) !== input.end || input.end < input.start)) { setError('Das Ende muss ein gültiger Tag ab dem neuen Beginn sein.'); return; }
-      // Each entry is a real dated snapshot; nothing outside the new boundary is silently dropped.
-      if (input.end && future.some(entry => entry.valid_from > input.end)) { setError('Spätere Preise oder Abschläge liegen nach diesem Ende. Passe das Ende an oder lösche sie zuerst unter „Preise und Abschlag“.'); return; }
+      const { start, end } = continuationErrors(snapshot.period, snapshot.contracts, snapshot.entries, input, meter.type === 'gas');
+      if (start || end) { setError([start, end].filter(Boolean).join(' ')); return; }
       // Values stay editable and survive going back. Changed date deliberately asks for a new review.
       if (!request.current && Object.values(input.values).every(value => !value)) setInput(previous => ({ ...previous, values: valuesAt(input.start) }));
       setError(''); setStep('values'); return;
@@ -103,21 +101,18 @@ export function BillingContinuation({ meter, period, contracts, rates, entries, 
     try { sessionStorage.setItem(key, JSON.stringify(draft)); }
     catch { setError('Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.'); return; }
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
-    try {
-      const result = await createClient().rpc('start_billing_year', { p_request_id: draft.requestId, p_payload: draft.payload });
-      if (result.error) {
-        if (rejectedConditionCodes.includes(result.error.code)) {
-          setUncertain(false); setConflict(true); request.current = null;
-          try { sessionStorage.removeItem(key); } catch { /* failed transaction creates no period */ }
-          setError('Der Zeitraum wurde nicht angelegt. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.'); return;
-        }
-        throw result.error;
-      }
-      if (typeof result.data !== 'string') throw new Error('Keine Speicherbestätigung');
-      await onReload(); setNextId(result.data); setUncertain(false); setStep('success');
+    const result = await saveNext(createClient(), meter.user_id, draft, uncertain);
+    if (result.status === 'saved') {
       try { sessionStorage.removeItem(key); } catch { /* server receipt makes replay safe */ }
-    } catch { setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag.'); }
-    finally { inFlight.current = false; setBusy(false); }
+      await onReload(); setNextId(result.id); setUncertain(false); setStep('success');
+    } else if (result.status === 'uncertain') setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag.');
+    else {
+      setUncertain(false); request.current = null;
+      try { sessionStorage.removeItem(key); } catch { /* nothing was created */ }
+      if (result.status === 'unsent') setError('Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.');
+      else { setConflict(true); setError('Der Zeitraum wurde nicht angelegt. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.'); }
+    }
+    inFlight.current = false; setBusy(false);
   }
   async function reload() {
     if (inFlight.current) return;

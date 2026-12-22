@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Contract, Meter, MeterData } from '@/lib/types';
-import { saveYear } from '@/lib/billing-year';
-import { rejectedConditionCodes } from '@/lib/condition-request';
+import { saveYear, writeFailure } from '@/lib/billing-year';
 import { inclusiveEnd } from '@/lib/billing-period';
 import { formatDate } from '@/lib/date-utils';
 import { localToday, setupNumber } from '@/lib/meter-setup';
@@ -16,7 +15,7 @@ import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupText } from './
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { useUnloadGuard } from './use-unload-guard';
 
-type Draft = { period: Contract; sum: number; kind: string; amount: string; date: string };
+type Draft = { period: Contract; kind: string; amount: string; date: string };
 const dateLabel = (value: string) => formatDate(value, 'de-DE');
 
 export function BillingSettlement({ meter, period, onSaved, onEnd, onReload }: {
@@ -59,8 +58,8 @@ export function BillingSettlement({ meter, period, onSaved, onEnd, onReload }: {
       const raw = sessionStorage.getItem(key);
       if (raw) {
         const draft = JSON.parse(raw) as Draft;
-        if (draft.period.id !== period.id || typeof draft.sum !== 'number' || !draft.kind || typeof draft.amount !== 'string' || !draft.date) throw new Error('Ungültiger Beleg');
-        request.current = draft; setSnapshot(draft.period); setKind(draft.kind === 'balanced' ? 'refund' : draft.kind); setAmount(draft.kind === 'balanced' ? '0' : draft.amount); setDate(draft.date); setUncertain(true);
+        if (draft.period.id !== period.id || !draft.kind || typeof draft.amount !== 'string' || !draft.date) throw new Error('Ungültiger Beleg');
+        request.current = draft; setSnapshot(draft.period); setKind(draft.kind); setAmount(draft.amount); setDate(draft.date); setUncertain(true);
         setError('Eine Speicherung ist noch nicht bestätigt. Prüfe sie mit denselben Angaben.');
       }
     } catch { setReadable(false); setError('Der Wiederholschutz ist nicht lesbar. Erlaube Sitzungsspeicher und öffne die Abrechnung erneut. Es wird nichts gesendet.'); }
@@ -76,15 +75,15 @@ export function BillingSettlement({ meter, period, onSaved, onEnd, onReload }: {
     const number = setupNumber(amount);
     if (!kind || !Number.isFinite(number)) { setError('Wähle das Ergebnis und gib einen Betrag ab 0 ein. Eine ausdrücklich eingegebene 0 bedeutet ausgeglichen.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < snapshot.period_start || date > localToday()) { setError('Gib ein gültiges Abrechnungsdatum zwischen Zeitraumstart und heute ein.'); return; }
-    const draft = request.current ?? { period: snapshot, sum: kind === 'due' ? -number : number, kind, amount, date };
+    const draft = request.current ?? { period: snapshot, kind, amount, date };
     try { sessionStorage.setItem(key, JSON.stringify(draft)); }
     catch { setError('Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.'); return; }
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
     try {
-      onSaved(await saveYear(createClient(), draft.period, { settlement_amount: draft.sum, settlement_date: draft.date })); setSuccess(true); setUncertain(false);
+      onSaved(await saveYear(createClient(), draft.period, { settlement_amount: draft.kind === 'due' ? -number : number, settlement_date: draft.date })); setSuccess(true); setUncertain(false);
       try { sessionStorage.removeItem(key); } catch { /* exact retry remains safe */ }
     } catch (cause) {
-      if (rejectedConditionCodes.includes((cause as { code?: string }).code ?? '')) {
+      if (writeFailure(cause) !== 'uncertain') {
         setUncertain(false); setConflict(true); request.current = null;
         try { sessionStorage.removeItem(key); } catch { /* absolute target remains safe */ }
         setError('Die Abrechnung wurde nicht gespeichert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.'); return;

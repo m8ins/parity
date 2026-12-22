@@ -54,9 +54,6 @@ export function estimateWindow(contract: Contract, asOf: string): { start: strin
   while (yearsLater(contract.period_start, years + 1) <= asOf) years++;
   return { start: yearsLater(contract.period_start, years), end: yearsLater(contract.period_start, years + 1) };
 }
-export function periodEnd(contract: Contract, asOf: string): string {
-  return estimateWindow(contract, asOf).end;
-}
 const byDate = (a: Reading, b: Reading) => a.date.localeCompare(b.date);
 /** In date order; the same reading saved twice counts once. */
 const distinctReadings = (readings: Reading[]) => [...readings].sort(byDate)

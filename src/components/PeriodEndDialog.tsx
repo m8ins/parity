@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Contract } from '@/lib/types';
 import { exclusiveEnd, inclusiveEnd, validPeriodEnd } from '@/lib/billing-period';
-import { saveYear } from '@/lib/billing-year';
-import { rejectedConditionCodes } from '@/lib/condition-request';
+import { saveYear, writeFailure } from '@/lib/billing-year';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -39,7 +38,7 @@ export function PeriodEndDialog({ period, open, onClose, onSaved, returnFocus }:
     } catch (cause) {
       const { code = '', message = '' } = cause as { code?: string; message?: string };
       if (code === '22023') { setError(message); return; }
-      if (rejectedConditionCodes.includes(code)) { setError('Das Ende wurde nicht gespeichert, weil sich der Zeitraum geändert hat. Lade die Seite neu und versuche es noch einmal.'); return; }
+      if (writeFailure(cause) !== 'uncertain') { setError('Das Ende wurde nicht gespeichert, weil sich der Zeitraum geändert hat. Lade die Seite neu und versuche es noch einmal.'); return; }
       setError('Das Zeitraumende ist noch nicht bestätigt. Deine Eingabe bleibt erhalten. Du kannst denselben Wert erneut speichern. Wurde der Zeitraum inzwischen geändert, öffne die Seite zusätzlich neu und prüfe den aktuellen Stand.');
     } finally { inFlight.current = false; setBusy(false); }
   }

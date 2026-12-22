@@ -1,9 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { continuationErrors, continuationPayload, type ContinuationInput, type ContinuationPayload } from './billing-actions';
 import { periodIsFinished, shiftDate } from './billing-period';
-import { saveYear } from './billing-year';
+import { saveYear, writeFailure, type WriteFailure } from './billing-year';
 import { activeRate, estimateWindow, roundUpEuro } from './calculations';
-import { rejectedConditionCodes } from './condition-request';
 import { conditionNumbers, conditionValues, laterEntries, withEntries, type ConditionValues } from './conditions';
 import { periodOutcome, type PeriodOutcome } from './outcome';
 import { discardReadingDraft, sendReading, type ReadingDraft } from './reading-request';
@@ -68,10 +67,8 @@ export function nextOutcome(meter: Meter, period: Contract, readings: Reading[],
 
 export interface ResultRequest { period: Contract; /** Exclusive. */ end: string; reading: ReadingDraft | null; amount: number; date: string }
 export interface NextRequest { requestId: string; period: Contract; payload: ContinuationPayload }
-export type SaveFailure = 'changed' | 'rejected' | 'uncertain' | 'unsent' | 'storage';
+export type SaveFailure = WriteFailure | 'unsent' | 'storage';
 
-const failure = (error: { code?: string } | null): SaveFailure =>
-  error?.code === '40001' ? 'changed' : rejectedConditionCodes.includes(error?.code ?? '') ? 'rejected' : 'uncertain';
 async function signedIn(client: SupabaseClient, userId: string) {
   try {
     const { data, error } = await client.auth.getUser();
@@ -97,7 +94,7 @@ export async function saveResult(client: SupabaseClient, userId: string, request
     }
     period = await saveYear(client, period, { ends_before: request.end, settlement_amount: request.amount, settlement_date: request.date });
     return stop('saved');
-  } catch (error) { return stop(failure(error as { code?: string })); }
+  } catch (error) { return stop(writeFailure(error)); }
 }
 
 export const nextRequest = (period: Contract, entries: ValueEntry[], values: ConditionValues, gas: boolean): NextRequest =>
@@ -105,12 +102,12 @@ export const nextRequest = (period: Contract, entries: ValueEntry[], values: Con
 
 /** Starts the next year. The server accepts one successor per year, so even a new
  * request after a reload cannot create a second one. */
-export async function saveNext(client: SupabaseClient, userId: string, request: NextRequest, repeated = false): Promise<'saved' | SaveFailure> {
-  if (!await signedIn(client, userId)) return repeated ? 'uncertain' : 'unsent';
+export async function saveNext(client: SupabaseClient, userId: string, { requestId, payload }: Omit<NextRequest, 'period'>, repeated = false): Promise<{ status: 'saved'; id: string } | { status: SaveFailure }> {
+  if (!await signedIn(client, userId)) return { status: repeated ? 'uncertain' : 'unsent' };
   try {
-    const { data, error } = await client.rpc('start_billing_year', { p_request_id: request.requestId, p_payload: request.payload });
-    return error || !data ? failure(error) : 'saved';
-  } catch { return 'uncertain'; }
+    const { data, error } = await client.rpc('start_billing_year', { p_request_id: requestId, p_payload: payload });
+    return error || !data ? { status: writeFailure(error) } : { status: 'saved', id: data };
+  } catch { return { status: 'uncertain' }; }
 }
 
 /** The billing year to settle: the asked one, otherwise the newest. */

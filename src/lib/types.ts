@@ -14,6 +14,7 @@ export interface Meter {
 export interface Contract {
   id: string;
   meter_id: string;
+  /** The contract it begins with. It may run on through later years. */ supply_id?: string;
   period_start: string; // ISO Date YYYY-MM-DD
   period_end?: string;
   provider?: string; // energy supplier for this period (e.g. "e.on", "Vattenfall")

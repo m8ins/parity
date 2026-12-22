@@ -1,4 +1,4 @@
-import { centPriceError, setupNumber } from './meter-setup';
+import { centPriceError, optionalNumber } from './meter-setup';
 import { formatReading } from './readings';
 import type { Conditions, Contract, EntryKind, ValueEntry } from './types';
 
@@ -17,7 +17,6 @@ export type ConditionErrors = Partial<Record<ConditionKey, string>>;
 export function conditionValues(rate?: Partial<Conditions>): ConditionValues {
   return Object.fromEntries(conditionFields.map(({ key }) => [key, rate?.[key] == null ? '' : formatReading(rate[key]!)])) as ConditionValues;
 }
-export const optionalNumber = (value: string) => value.trim() ? setupNumber(value) : null;
 /** Problems with what was typed. Empty fields are fine here. */
 export function valueErrors(values: ConditionValues, keys: readonly ConditionKey[]): ConditionErrors {
   const errors: ConditionErrors = {};

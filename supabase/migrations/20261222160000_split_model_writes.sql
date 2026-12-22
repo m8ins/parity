@@ -1,7 +1,7 @@
 -- Checked writes for supply contracts and billing years. Additive: the old tables and
 -- functions keep working, nothing here is called until the app is switched over.
 -- Before the cutover (supabase/cutover) every refill_split_model() discards these writes.
--- To undo: DROP the four public functions, check_split_meter(), the two tables and the column.
+-- To undo: DROP the eight functions, the two tables and the column.
 BEGIN;
 
 -- What the last bill says a whole year uses. Bridges the time without own readings.
@@ -24,6 +24,7 @@ CREATE TABLE public.split_revisions (
   previous jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX ON public.split_revisions (year_id, created_at DESC);
 ALTER TABLE public.split_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.split_revisions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.split_requests, public.split_revisions FROM PUBLIC, anon, authenticated;
@@ -50,13 +51,47 @@ BEGIN
 END;
 $$;
 
+-- Opens a request that may be repeated: null when it is new, otherwise its first result.
+CREATE FUNCTION public.claim_split_request(p_request_id uuid, p_payload jsonb) RETURNS uuid
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  account_id uuid := auth.uid();
+  receipt public.split_requests%ROWTYPE;
+BEGIN
+  IF account_id IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
+  IF p_request_id IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Ungültiger Auftrag' USING ERRCODE = '22023'; END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(account_id::text || p_request_id::text, 8));
+  SELECT * INTO receipt FROM public.split_requests WHERE user_id = account_id AND request_id = p_request_id;
+  IF FOUND AND receipt.fingerprint IS DISTINCT FROM public.request_fingerprint_v1(p_payload) THEN
+    RAISE EXCEPTION 'Auftrag bereits mit anderen Angaben verwendet' USING ERRCODE = '22023';
+  END IF;
+  RETURN receipt.result_id;
+END;
+$$;
+CREATE FUNCTION public.finish_split_request(p_request_id uuid, p_payload jsonb, p_result_id uuid) RETURNS uuid
+LANGUAGE sql SET search_path = '' AS $$
+  INSERT INTO public.split_requests (user_id, request_id, fingerprint, result_id)
+    VALUES (auth.uid(), p_request_id, public.request_fingerprint_v1(p_payload), p_result_id) RETURNING result_id;
+$$;
+-- The caller's own year. Locks its meter first, as every write to a meter does.
+CREATE FUNCTION public.lock_own_year(p_year_id uuid) RETURNS public.billing_years
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE result public.billing_years%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
+  PERFORM 1 FROM public.meters m JOIN public.billing_years y ON y.meter_id = m.id
+    WHERE y.id = p_year_id AND m.user_id = auth.uid() FOR UPDATE OF m;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Abrechnungsjahr nicht verfügbar' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO result FROM public.billing_years WHERE id = p_year_id FOR UPDATE;
+  RETURN result;
+END;
+$$;
+
 -- A new meter with its contract, first billing year and readings. Prices, payment,
 -- gas factor and yearly usage may be missing.
 CREATE FUNCTION public.create_meter(p_request_id uuid, p_payload jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  account_id uuid := auth.uid();
-  receipt public.split_requests%ROWTYPE;
   today date := (now() AT TIME ZONE 'Europe/Berlin')::date;
   kind text := p_payload->>'type';
   starts date;
@@ -64,14 +99,10 @@ DECLARE
   new_contract uuid;
   new_year uuid;
 BEGIN
-  IF account_id IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
-  IF p_request_id IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Ungültiger Auftrag' USING ERRCODE = '22023'; END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(account_id::text || p_request_id::text, 8));
-  SELECT * INTO receipt FROM public.split_requests WHERE user_id = account_id AND request_id = p_request_id;
-  IF FOUND THEN
-    IF receipt.fingerprint IS DISTINCT FROM public.request_fingerprint_v1(p_payload) THEN RAISE EXCEPTION 'Auftrag bereits mit anderen Angaben verwendet' USING ERRCODE = '22023'; END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.meters WHERE id = receipt.result_id) THEN RAISE EXCEPTION 'Der eingerichtete Zähler wurde gelöscht' USING ERRCODE = '22023'; END IF;
-    RETURN receipt.result_id;
+  new_meter := public.claim_split_request(p_request_id, p_payload);
+  IF new_meter IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM public.meters WHERE id = new_meter) THEN RAISE EXCEPTION 'Der eingerichtete Zähler wurde gelöscht' USING ERRCODE = '22023'; END IF;
+    RETURN new_meter;
   END IF;
   starts := (p_payload->>'starts_on')::date;
   IF length(btrim(COALESCE(p_payload->>'name', ''))) < 2 OR kind IS NULL OR kind NOT IN ('electricity', 'gas') THEN
@@ -85,7 +116,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.meters (user_id, name, type, monthly_distribution)
-    VALUES (account_id, btrim(p_payload->>'name'), kind,
+    VALUES (auth.uid(), btrim(p_payload->>'name'), kind,
       CASE WHEN kind = 'gas' THEN ARRAY[.170,.150,.120,.080,.040,.020,.015,.015,.035,.090,.120,.145]::numeric[]
       ELSE array_fill((1.0/12)::numeric, ARRAY[12]) END) RETURNING id INTO new_meter;
   INSERT INTO public.supply_contracts (meter_id, provider, starts_on)
@@ -105,9 +136,7 @@ BEGIN
   -- Future dates and invalid values are refused by the table's own trigger.
   INSERT INTO public.readings (meter_id, date, value)
     SELECT new_meter, r.date, r.value FROM jsonb_to_recordset(p_payload->'readings') r(date date, value numeric);
-  INSERT INTO public.split_requests (user_id, request_id, fingerprint, result_id)
-    VALUES (account_id, p_request_id, public.request_fingerprint_v1(p_payload), new_meter);
-  RETURN new_meter;
+  RETURN public.finish_split_request(p_request_id, p_payload, new_meter);
 END;
 $$;
 
@@ -116,8 +145,7 @@ $$;
 CREATE FUNCTION public.change_year_value(p_request_id uuid, p_payload jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  account_id uuid := auth.uid();
-  receipt public.split_requests%ROWTYPE;
+  earlier uuid := public.claim_split_request(p_request_id, p_payload);
   billing_year public.billing_years%ROWTYPE;
   supply uuid;
   kind text := p_payload->>'kind';
@@ -125,19 +153,8 @@ DECLARE
   day date;
   previous jsonb;
 BEGIN
-  IF account_id IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
-  IF p_request_id IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Ungültiger Auftrag' USING ERRCODE = '22023'; END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(account_id::text || p_request_id::text, 8));
-  PERFORM 1 FROM public.meters m JOIN public.billing_years y ON y.meter_id = m.id
-    WHERE y.id = (p_payload->>'year_id')::uuid AND m.user_id = account_id FOR UPDATE OF m;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Abrechnungsjahr nicht verfügbar' USING ERRCODE = '42501'; END IF;
-  SELECT * INTO billing_year FROM public.billing_years WHERE id = (p_payload->>'year_id')::uuid;
-  SELECT * INTO receipt FROM public.split_requests WHERE user_id = account_id AND request_id = p_request_id;
-  IF FOUND THEN
-    IF receipt.fingerprint IS DISTINCT FROM public.request_fingerprint_v1(p_payload) THEN RAISE EXCEPTION 'Auftrag bereits mit anderen Angaben verwendet' USING ERRCODE = '22023'; END IF;
-    RETURN receipt.result_id;
-  END IF;
-
+  billing_year := public.lock_own_year((p_payload->>'year_id')::uuid);
+  IF earlier IS NOT NULL THEN RETURN earlier; END IF;
   day := (p_payload->>'valid_from')::date;
   IF day IS NULL OR NOT isfinite(day) OR day < billing_year.starts_on OR day >= billing_year.ends_before THEN
     RAISE EXCEPTION 'Datum außerhalb des Abrechnungsjahres' USING ERRCODE = '22023';
@@ -180,9 +197,7 @@ BEGIN
     INSERT INTO public.year_gas_factors (year_id, valid_from, umrechnungsfaktor) VALUES (billing_year.id, day, (entry->>'umrechnungsfaktor')::numeric)
       ON CONFLICT (year_id, valid_from) DO UPDATE SET umrechnungsfaktor = EXCLUDED.umrechnungsfaktor;
   END IF;
-  INSERT INTO public.split_requests (user_id, request_id, fingerprint, result_id)
-    VALUES (account_id, p_request_id, public.request_fingerprint_v1(p_payload), billing_year.id);
-  RETURN billing_year.id;
+  RETURN public.finish_split_request(p_request_id, p_payload, billing_year.id);
 END;
 $$;
 
@@ -200,11 +215,7 @@ DECLARE
   settled numeric;
   settled_on date;
 BEGIN
-  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
-  PERFORM 1 FROM public.meters m JOIN public.billing_years b ON b.meter_id = m.id
-    WHERE b.id = p_year_id AND m.user_id = auth.uid() FOR UPDATE OF m;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Abrechnungsjahr nicht verfügbar' USING ERRCODE = '42501'; END IF;
-  SELECT * INTO y FROM public.billing_years WHERE id = p_year_id FOR UPDATE;
+  y := public.lock_own_year(p_year_id);
   SELECT * INTO supply FROM public.supply_contracts c
     WHERE c.meter_id = y.meter_id AND c.starts_on <= y.starts_on AND (c.ends_before IS NULL OR y.starts_on < c.ends_before);
   current_state := jsonb_build_object('starts_on', y.starts_on, 'ends_before', y.ends_before, 'settlement_amount', y.settlement_amount,
@@ -258,8 +269,7 @@ $$;
 CREATE FUNCTION public.start_billing_year(p_request_id uuid, p_payload jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  account_id uuid := auth.uid();
-  receipt public.split_requests%ROWTYPE;
+  earlier uuid := public.claim_split_request(p_request_id, p_payload);
   y public.billing_years%ROWTYPE;
   supply public.supply_contracts%ROWTYPE;
   previous_supply uuid;
@@ -271,18 +281,8 @@ DECLARE
   price numeric := (p_payload->>'arbeitspreis')::numeric;
   next_year uuid;
 BEGIN
-  IF account_id IS NULL THEN RAISE EXCEPTION 'Anmeldung erforderlich' USING ERRCODE = '28000'; END IF;
-  IF p_request_id IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Ungültiger Auftrag' USING ERRCODE = '22023'; END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(account_id::text || p_request_id::text, 8));
-  PERFORM 1 FROM public.meters m JOIN public.billing_years b ON b.meter_id = m.id
-    WHERE b.id = (p_payload->>'year_id')::uuid AND m.user_id = account_id FOR UPDATE OF m;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Abrechnungsjahr nicht verfügbar' USING ERRCODE = '42501'; END IF;
-  SELECT * INTO receipt FROM public.split_requests WHERE user_id = account_id AND request_id = p_request_id;
-  IF FOUND THEN
-    IF receipt.fingerprint IS DISTINCT FROM public.request_fingerprint_v1(p_payload) THEN RAISE EXCEPTION 'Auftrag bereits mit anderen Angaben verwendet' USING ERRCODE = '22023'; END IF;
-    RETURN receipt.result_id;
-  END IF;
-  SELECT * INTO y FROM public.billing_years WHERE id = (p_payload->>'year_id')::uuid FOR UPDATE;
+  y := public.lock_own_year((p_payload->>'year_id')::uuid);
+  IF earlier IS NOT NULL THEN RETURN earlier; END IF;
   IF EXISTS (SELECT 1 FROM public.billing_years b WHERE b.meter_id = y.meter_id AND b.starts_on > y.starts_on) THEN
     RAISE EXCEPTION 'Es gibt schon ein späteres Abrechnungsjahr' USING ERRCODE = '40001';
   END IF;
@@ -333,13 +333,12 @@ BEGIN
     INSERT INTO public.year_gas_factors (year_id, valid_from, umrechnungsfaktor) VALUES (next_year, starts, (p_payload->>'umrechnungsfaktor')::numeric);
   END IF;
   PERFORM public.check_split_meter(y.meter_id);
-  INSERT INTO public.split_requests (user_id, request_id, fingerprint, result_id)
-    VALUES (account_id, p_request_id, public.request_fingerprint_v1(p_payload), next_year);
-  RETURN next_year;
+  RETURN public.finish_split_request(p_request_id, p_payload, next_year);
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.check_split_meter(uuid), public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
+REVOKE ALL ON FUNCTION public.check_split_meter(uuid), public.claim_split_request(uuid, jsonb), public.finish_split_request(uuid, jsonb, uuid),
+  public.lock_own_year(uuid), public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
   public.save_billing_year(uuid, jsonb, jsonb), public.start_billing_year(uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
   public.save_billing_year(uuid, jsonb, jsonb), public.start_billing_year(uuid, jsonb) TO authenticated;

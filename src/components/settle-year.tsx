@@ -210,7 +210,7 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, arrived
       request.current = nextRequest(period, entries, values, gas);
     }
     inFlight.current = true; setBusy(true); setFailure(null);
-    const status = await saveNext(createClient(), userId, request.current!, pending);
+    const { status } = await saveNext(createClient(), userId, request.current!, pending);
     if (status !== 'saved') { inFlight.current = false; setBusy(false); setFailure(status); return; }
     // Stays busy until the meter page shows the new year.
     router.replace(meterAddress(meter.id, 'overview')); router.refresh();

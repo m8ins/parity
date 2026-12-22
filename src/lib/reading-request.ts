@@ -7,7 +7,7 @@ export interface ReadingDraft {
   displayValue: string;
 }
 /** Errors after which the transaction is known to have rolled back. */
-export const rejectedCodes = ['22023', '22007', '22008', '22P02', '23502'];
+const rejectedCodes = ['22023', '22007', '22008', '22P02', '23502'];
 const storageKey = (userId: string, meterId: string) => `parity:reading:${userId}:${meterId}`;
 
 /** An unconfirmed request from an earlier attempt. Throws when it is unreadable,
