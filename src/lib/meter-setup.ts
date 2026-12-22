@@ -101,15 +101,23 @@ function forgetSetupDraft(userId: string) {
 }
 
 /** `readingSaved` is false when the meter exists but today's reading still has to be entered. */
-export type SetupResult = { status: 'saved'; meterId: string; readingSaved: boolean } | { status: 'rejected' | 'uncertain' | 'storage' };
+export type SetupResult = { status: 'saved'; meterId: string; readingSaved: boolean } | { status: 'rejected' | 'uncertain' | 'unsent' | 'storage' };
 
-/** Creates the meter with its first reading, then adds today's reading as its own request. */
-export async function sendSetup(client: SupabaseClient, userId: string, draft: SetupDraft): Promise<SetupResult> {
+/** Creates the meter with its first reading, then adds today's reading as its own request.
+ * `repeated`: an earlier attempt may have been saved, so the outcome stays open until confirmed. */
+export async function sendSetup(client: SupabaseClient, userId: string, draft: SetupDraft, repeated = false): Promise<SetupResult> {
   try { sessionStorage.setItem(storageKey(userId), JSON.stringify(draft)); }
-  catch { return { status: 'storage' }; }
+  catch { return { status: repeated ? 'uncertain' : 'storage' }; }
+  const unsent = (): SetupResult => {
+    if (repeated) return { status: 'uncertain' };
+    forgetSetupDraft(userId);
+    return { status: 'unsent' };
+  };
   try {
     const session = await client.auth.getUser();
-    if (session.error || session.data.user?.id !== userId) return { status: 'uncertain' };
+    if (session.error || session.data.user?.id !== userId) return unsent();
+  } catch { return unsent(); }
+  try {
     const { data: meterId, error } = await client.rpc('setup_meter', { p_request_id: draft.requestId, p_payload: setupPayload(draft.values, draft.today) });
     if (error && rejectedCodes.includes(error.code)) { forgetSetupDraft(userId); return { status: 'rejected' }; }
     if (error || !meterId) return { status: 'uncertain' };

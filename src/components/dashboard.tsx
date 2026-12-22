@@ -6,7 +6,7 @@ import { Button } from './ui/button';
 
 const setup = '/zaehler-hinzufuegen';
 
-export function Dashboard({ meters, data, asOf }: { meters: Meter[]; data: Record<string, MeterData>; asOf?: string }) {
+export function Dashboard({ meters, data, asOf }: { meters: Meter[]; data: Record<string, MeterData>; /** Today in Berlin; the server's own day differs around midnight. */ asOf?: string }) {
   return <main className="parity-page">
     <h1 className="sr-only">Übersicht</h1>
     {meters.length > 0 ? <>

@@ -25,7 +25,8 @@ const steps = [
 const SUMMARY = steps.length;
 const failures = {
   rejected: 'Die Angaben wurden abgelehnt. Prüfe sie und speichere noch einmal.',
-  uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es entsteht kein zweiter Zähler.',
+  uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es entsteht kein zweiter Zähler. Klappt es nicht, prüfe deine Verbindung.',
+  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.',
   storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
 };
 
@@ -84,10 +85,11 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     return () => window.removeEventListener('popstate', follow);
   }, [locked, today, values]);
 
-  useUnloadGuard(dirty || busy);
+  useUnloadGuard(savedWithoutReading === null && (dirty || busy));
   const focusHeading = () => requestAnimationFrame(() => { window.scrollTo(0, 0); heading.current?.focus({ preventScroll: true }); });
 
   function change(key: SetupField, value: string) {
+    setToday(localToday());
     setValues(previous => ({ ...previous, [key]: value,
       // The suggested name follows the type until someone types their own.
       ...(key === 'type' && previous.name === typeName[previous.type] && { name: typeName[value as MeterType] }) }));
@@ -101,9 +103,9 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     focusHeading();
   }
   /** Shows the first step from `from` to `to` that still has a problem. */
-  function check(from: number, to: number) {
-    const problems = validateSetup(values, today);
-    const fields = setupSteps(values, today);
+  function check(from: number, to: number, day: string) {
+    const problems = validateSetup(values, day);
+    const fields = setupSteps(values, day);
     for (let index = from; index <= to; index++) {
       const first = fields[index].find(key => problems[key]);
       if (!first) continue;
@@ -117,18 +119,21 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (inFlight.current) return;
+    // The tab may have been open overnight. Only an open request keeps its day.
+    const day = pending ? today : localToday();
+    setToday(day);
     if (step < SUMMARY) {
-      if (!check(step, step)) return;
+      if (!check(step, step, day)) return;
       window.history.pushState({ ...window.history.state, setupStep: step + 1 }, '');
       setStep(step + 1); setErrors({}); focusHeading();
       return;
     }
-    if (!pending && !check(0, SUMMARY - 1)) return;
+    if (!pending && !check(0, SUMMARY - 1, day)) return;
     inFlight.current = true; setBusy(true); setFailure(null);
-    draft.current = pending && draft.current ? draft.current : setupDraft(values, today);
-    const result = await sendSetup(createClient(), userId, draft.current);
-    inFlight.current = false; setBusy(false);
-    if (result.status !== 'saved') { setFailure(result.status); return; }
+    draft.current = pending && draft.current ? draft.current : setupDraft(values, day);
+    const result = await sendSetup(createClient(), userId, draft.current, pending);
+    if (result.status !== 'saved') { inFlight.current = false; setBusy(false); setFailure(result.status); return; }
+    // Stays busy until the overview is there: a second tap would be a second meter.
     if (result.readingSaved) router.replace('/');
     else { setSavedWithoutReading(result.meterId); focusHeading(); }
     router.refresh();

@@ -86,9 +86,10 @@ describe('sendSetup', () => {
     expect(sessionStorage.getItem('parity:reading:u1:m1')).not.toBeNull();
   });
   it('sends nothing without session storage or for another account', async () => {
-    expect(await sendSetup(client, 'u2', setupDraft(valid, today))).toEqual({ status: 'uncertain' });
+    expect(await sendSetup(client, 'u2', setupDraft(valid, today))).toEqual({ status: 'unsent' });
     const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     expect(await sendSetup(client, 'u1', setupDraft(valid, today))).toEqual({ status: 'storage' });
+    expect(await sendSetup(client, 'u1', setupDraft(valid, today), true)).toEqual({ status: 'uncertain' });
     storage.mockRestore();
     expect(rpc).not.toHaveBeenCalled();
   });

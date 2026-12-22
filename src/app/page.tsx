@@ -3,6 +3,7 @@ import { AuthScreen } from "@/components/auth-screen"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isMissingSession } from "@/lib/access"
 import { loadMeters } from "@/lib/contracts"
+import { localToday } from "@/lib/meter-setup"
 
 export default async function Home() {
   const supabase = await createServerSupabaseClient()
@@ -17,7 +18,7 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Dashboard meters={meters} data={data} />
+      <Dashboard meters={meters} data={data} asOf={localToday()} />
     </div>
   )
 }

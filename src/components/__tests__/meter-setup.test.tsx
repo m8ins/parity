@@ -39,6 +39,9 @@ describe('MeterSetup', () => {
     const form = screen.getByRole('button', { name: 'Speichern' }).closest('form')!;
     fireEvent.submit(form); fireEvent.submit(form);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    // Still on this page until the overview has loaded: another tap must not add a meter.
+    fireEvent.submit(form);
+    expect(screen.getByRole('button', { name: 'Wird gespeichert …' })).toBeDisabled();
     expect(setups()).toHaveLength(1);
   });
   it('suggests the name by type until someone types their own', async () => {
@@ -85,6 +88,16 @@ describe('MeterSetup', () => {
     click('Speichern');
     await waitFor(() => expect(replace).toHaveBeenCalled());
     expect(setups()[1][1].p_request_id).not.toBe(setups()[0][1].p_request_id);
+  });
+  it('saves today\'s reading with the day it is saved on, after a night in an open tab', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T20:00:00Z') });
+    try {
+      render(<MeterSetup userId="u1" />);
+      toSummary();
+      vi.setSystemTime(new Date('2026-12-22T08:00:00Z'));
+      click('Speichern');
+      await waitFor(() => expect(rpc).toHaveBeenCalledWith('record_reading', expect.objectContaining({ p_payload: expect.objectContaining({ date: '2026-12-22' }) })));
+    } finally { vi.useRealTimers(); }
   });
   it('says so when only the reading from today is missing', async () => {
     rpc.mockImplementation(async (name: string) => name === 'setup_meter' ? { data: 'm1', error: null } : { data: null, error: { code: '08006' } });
