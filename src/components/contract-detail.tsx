@@ -13,7 +13,7 @@ import { Meter, Reading, MeterData } from '@/lib/types';
 import { localToday, newestFirst, readingUnit } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
-import { meterView, type MeterView } from '@/lib/meter-view';
+import { meterAddress, meterView, type MeterView } from '@/lib/meter-view';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -131,10 +131,7 @@ export function ContractDetail({
     }
     finally { actionInFlight.current = false; setActionBusy(false); }
   };
-  const address = (next: MeterView, period = selectedContractId) => {
-    const query = new URLSearchParams({ ...(period && { period }), ...(next !== 'overview' && { view: next }) }).toString();
-    return `/meter/${meter!.id}${query && `?${query}`}`;
-  };
+  const address = (next: MeterView, period = selectedContractId) => meterAddress(meter!.id, next, period);
   const showView = (next: MeterView) => {
     viewChanged.current = true;
     setActionError(''); setView(next);

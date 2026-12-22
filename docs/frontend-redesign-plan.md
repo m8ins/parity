@@ -336,7 +336,7 @@ Gemeinsame Quelle `src/app/foundation.tokens.css`; Exploration importiert sie, T
 
 Keine Tabellen-, Migrations-, RLS- oder Berechnungsänderung. Bestehende Domäne bleibt erhalten: nichtnegativer Stand, gültiges Datum, nicht in der Zukunft; keine neue Monotonie-, Zeitraum- oder Dezimalstellenbeschränkung. Leere Eingaben werden nicht als implizite Null gespeichert; echte Null bleibt gültig. Deutsche Gruppierung/Dezimalkomma werden eindeutig geparst, unmögliche Kalenderdaten abgewiesen.
 
-Die rein synthetische, explizit freigeschaltete Entwicklungsroute `/design/reading` nutzt dieselben Komponenten. HTTP-Mocks existieren ausschließlich im Browser-Prüfskript. Sie ersetzen keine reale Persistenzabnahme. Das Entwicklungs-Designpanel bietet die einzige freigegebene Palette und Rücksetzen; kein Datenzugriff.
+Die rein synthetische, explizit freigeschaltete Entwicklungsroute `/design/reading` nutzte dieselben Komponenten (am 22.12.2026 mit dem alten Erfassungsdialog entfernt, Ersatz: `/design/integration?view=ablesen`). HTTP-Mocks existieren ausschließlich im Browser-Prüfskript. Sie ersetzen keine reale Persistenzabnahme. Das Entwicklungs-Designpanel bietet die einzige freigegebene Palette und Rücksetzen; kein Datenzugriff.
 
 Abnahme, Reproduktion, Checks, Screenshots und Grenzen: `docs/verification/slice-1/README.md`. Keine weiteren Slices begonnen.
 
