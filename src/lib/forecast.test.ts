@@ -46,6 +46,31 @@ describe('gas estimates across the seasons', () => {
     expect(summer.observedConsumption).toBeCloseTo(430);
     expect(summer.chartData.every(point => point.projected === null)).toBe(true);
   });
+  it('follows reduced usage when last year is only known as one total', () => {
+    const annual = usage.reduce((sum, used) => sum + used, 0);
+    const estimate = (factor: number) => projectWithAllReadings(meter('gas'), current,
+      [reading('2024-04-01', 1000), ...monthly(2025, 3, usage.slice(0, 9).map(used => used * factor), 1000 + annual)], [gas])!;
+    const remaining = (factor: number) => estimate(factor).projectedYearlyConsumption! - estimate(factor).observedConsumption;
+    expect(remaining(0.5)).toBeLessThan(remaining(1) * 0.8);
+  });
+  it('estimates a finished summer period whose closing reading is a few days early', () => {
+    const readings = [reading('2026-04-01', 1000), reading('2026-07-29', 1040)];
+    const summer = projectWithAllReadings(meter('gas'), period('2026-04-01', '2026-08-01'), readings, [gas])!;
+    expect(summer.projectedYearlyConsumption).toBeGreaterThan(400);
+    expect(summer.projectedYearlyConsumption).toBeLessThan(410);
+    expect(summer.difference).not.toBeNull();
+    const early = projectWithAllReadings(meter('gas'), period('2026-04-01', '2026-08-01'), [readings[0], reading('2026-06-01', 1036)], [gas])!;
+    expect(early.projectedYearlyConsumption).toBeNull();
+  });
+  it('keeps last winter when a reading was saved twice', () => {
+    const history = monthly(2024, 3, lastYear), readings = [...history, ...monthly(2025, 3, usage.slice(0, 3), history.at(-1)!.value).slice(1)];
+    const twice = [...readings, { ...readings[11], id: 'again' }];
+    expect(projectWithAllReadings(meter('gas'), current, twice, [gas])).toEqual(projectWithAllReadings(meter('gas'), current, readings, [gas]));
+  });
+  it('does not mistake last winter for a replaced meter after a summer without usage', () => {
+    const readings = [reading('2024-10-01', 1000), reading('2025-04-01', 1900), ...monthly(2025, 4, [0, 0, 1, 0], 1901)];
+    expect(projectWithAllReadings(meter('gas'), current, readings, [gas])!.basisStart).toBe('2024-10-01');
+  });
   it('follows a colder winter in steps', () => {
     const cold = usage.map((used, i) => i >= 7 ? used * 1.2 : used);
     const history = monthly(2024, 3, usage);
@@ -75,6 +100,18 @@ describe('electricity estimates', () => {
     expect(next.projectedYearlyConsumption).toBeCloseTo(3650, 6);
     expect(next.observedConsumption).toBe(0);
     expect(next.monthlyBreakdown).toEqual([]);
+  });
+  it('repeats a seasonal year without scaling it by the latest season', () => {
+    const daily = [13, 13, 11, 10, 8, 7, 7, 7, 9, 11, 12, 13];
+    const used = Array.from({ length: 12 }, (_, i) => daily[(8 + i) % 12] * new Date(Date.UTC(2025, 9 + i, 0)).getUTCDate());
+    const result = projectWithAllReadings(meter('electricity'), current, monthly(2025, 8, used), [rate({})])!;
+    expect(result.projectedYearlyConsumption).toBeCloseTo(used.reduce((sum, value) => sum + value, 0), 6);
+  });
+  it('ignores the jump to a replaced meter with a higher value', () => {
+    const replaced = [reading('2025-11-01', 4600), reading('2025-12-01', 4900), ...monthly(2026, 0, [310, 280, 310], 20000)];
+    const result = projectWithAllReadings(meter('electricity'), current, replaced, [rate({})])!;
+    expect(result.basisStart).toBe('2026-01-01');
+    expect(result.projectedYearlyConsumption).toBeCloseTo(3650, 6);
   });
   it('ignores history before an implausible older reading but rejects one inside the period', () => {
     const replaced = [reading('2025-01-01', 90000), reading('2025-12-01', 95000), ...readings];
