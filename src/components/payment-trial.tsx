@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { changeDraft, changeStorageKey, sendChange, type ChangeDraft } from '@/lib/condition-request';
-import { changePayload } from '@/lib/conditions';
+import { changePayload, inPeriod } from '@/lib/conditions';
 import { euro, longDay, price } from '@/lib/outcome';
 import type { PaymentPlan } from '@/lib/payment-plan';
 import { createClient } from '@/lib/supabase/client';
@@ -34,7 +34,9 @@ export function PaymentTrial({ meter, contract, entries, plan, amount, onAmount,
   const recorded = plan.recorded;
   const changed = amount !== recorded;
   const target = changed ? amount : plan.recommended;
-  const later = target === null ? [] : plan.later.filter(rate => rate.abschlag !== target).map(rate => longDay(rate.from));
+  // From the stored entries: one that changes nothing today still ends a different Abschlag.
+  const later = target === null ? [] : entries.filter(entry => entry.kind === 'payment' && entry.valid_from > plan.changeFrom
+    && inPeriod(contract, entry.valid_from) && entry.values.abschlag !== target).map(entry => longDay(entry.valid_from));
   const uncertain = problem === 'uncertain';
   const locked = busy || uncertain;
   useEffect(() => { if (asking) confirm.current?.focus(); }, [asking]);

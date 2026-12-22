@@ -60,7 +60,7 @@ export const nextErrors = (period: Contract, contracts: Contract[], entries: Val
 export function nextOutcome(meter: Meter, period: Contract, readings: Reading[], entries: ValueEntry[], values: ConditionValues, today: string): { outcome: PeriodOutcome; even: number | null } {
   const { start, end, later } = nextYear(period, entries);
   const rates = withEntries({ effective_from: start, ...conditionNumbers(values, meter.type === 'gas') }, later);
-  const outcome = periodOutcome(meter, { id: 'next', meter_id: meter.id, period_start: start, period_end: end ?? undefined }, readings, rates, today);
+  const outcome = periodOutcome(meter, { id: 'next', meter_id: meter.id, period_start: start, period_end: end ?? undefined, expected_usage: period.expected_usage }, readings, rates, today);
   const cost = outcome.projection?.projectedYearlyCost;
   return { outcome, even: cost != null && !later.length ? roundUpEuro(cost / 12) : null };
 }

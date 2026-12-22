@@ -68,10 +68,12 @@ export function yearEntries(year: BillingYear, contracts: SupplyContract[], pric
   const priceRows = contracts.filter(contract => contract.meter_id === year.meter_id && (!contract.ends_before || contract.ends_before > year.starts_on)).flatMap(contract => {
     const rows = prices.filter(row => row.contract_id === contract.id && (!contract.ends_before || row.valid_from < contract.ends_before) && inYear(year, row.valid_from, newest));
     const first = latest(rows, year.starts_on);
-    return rows.filter(row => row === first || row.valid_from > year.starts_on);
+    const inherited = first && latest(rows.filter(row => row !== first), first.valid_from);
+    return rows.filter(row => row === first || row.valid_from > year.starts_on)
+      .map(row => row === first && inherited ? { ...row, fallback: inherited.valid_from } : row);
   });
   return [
-    ...priceRows.map(({ valid_from, grundpreis, arbeitspreis }): ValueEntry => ({ kind: 'price', valid_from, values: { grundpreis, arbeitspreis } })),
+    ...priceRows.map(({ valid_from, grundpreis, arbeitspreis, ...row }): ValueEntry => ({ kind: 'price', valid_from, values: { grundpreis, arbeitspreis }, ...('fallback' in row && { fallback: row.fallback }) })),
     ...payments.filter(row => row.year_id === year.id && inYear(year, row.valid_from, newest)).map(({ valid_from, abschlag }): ValueEntry => ({ kind: 'payment', valid_from, values: { abschlag } })),
     ...factors.filter(row => row.year_id === year.id && inYear(year, row.valid_from, newest)).map(({ valid_from, umrechnungsfaktor }): ValueEntry => ({ kind: 'factor', valid_from, values: { umrechnungsfaktor } })),
   ].sort((a, b) => a.valid_from.localeCompare(b.valid_from));

@@ -60,7 +60,7 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
   const listed = entries.filter(entry => Object.values(entry.values).some(value => value !== null));
   const sameDay = entryOn(listed, kind, date);
   const following = laterEntries(listed, date).find(entry => entry.kind === kind);
-  const before = listed.filter(entry => entry.kind === kind && entry.valid_from < date).at(-1);
+  const before = listed.filter(entry => entry.kind === kind && entry.valid_from < date).at(-1)?.valid_from ?? sameDay?.fallback;
 
   useEffect(() => {
     if (!editing) return;
@@ -194,7 +194,7 @@ function RateHistory({ contract, rates, entries, isGas, userId, today, leaveGuar
       : <form noValidate onSubmit={save} className="parity-form" aria-busy={busy}>
         {mode === 'delete' ? <>
           <p>{kindNames[kind]} ab {dateLabel(date)}: {keys.map(key => amount(sameDay?.values[key] ?? conditionNumbers(values, isGas)[key], conditionFields.find(field => field.key === key)!.unit)).join(', ')}</p>
-          <p className="text-sm">{before ? `Danach gilt wieder der Eintrag vom ${dateLabel(before.valid_from)}.` : 'Danach fehlt die Angabe für diese Zeit, und die Prognose kann ausfallen.'}</p>
+          <p className="text-sm">{before ? `Danach gilt wieder der Eintrag vom ${dateLabel(before)}.` : 'Danach fehlt die Angabe für diese Zeit, und die Prognose kann ausfallen.'}</p>
         </> : <fieldset disabled={busy || uncertain}>
           {mode === 'add' && <SegmentedControl aria-label="Was ändert sich?" value={kind} onValueChange={value => { setKind(value as EntryKind); setErrors({}); setError(''); }}
             options={kinds.map(value => ({ value, label: kindNames[value] }))} />}

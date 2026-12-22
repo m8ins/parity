@@ -38,6 +38,7 @@ export interface ValueEntry {
   kind: EntryKind;
   valid_from: string;
   values: Partial<Omit<Conditions, 'effective_from'>>;
+  /** Day of the price from an earlier year that applies again without this entry. */ fallback?: string;
 }
 
 export interface Reading {

@@ -56,9 +56,9 @@ BEGIN
   PERFORM pg_temp.refused('22023', format('SELECT public.save_billing_year(%L, %L, %L)', y, s, '{"settlement_amount":5,"settlement_date":"2026-01-10"}'));
   PERFORM public.save_billing_year(y, s, '{"ends_before":"2026-01-01","settlement_amount":-17.5,"settlement_date":"2026-01-10"}');
   PERFORM public.save_billing_year(y, s, '{"ends_before":"2026-01-01","settlement_amount":-17.5,"settlement_date":"2026-01-10"}');
-  PERFORM public.save_billing_year(y, s, '{"expected_usage":null}');
+  PERFORM public.save_billing_year(y, s, '{"expected_usage":14000}');
   PERFORM pg_temp.refused('40001', format('SELECT public.save_billing_year(%L, %L, %L)', y, s, '{"ends_before":"2026-02-01"}'));
-  ASSERT pg_temp.state('first') @> '{"ends_before":"2026-01-01","settlement_amount":-17.5,"expected_usage":null}';
+  ASSERT pg_temp.state('first') @> '{"ends_before":"2026-01-01","settlement_amount":-17.5,"expected_usage":14000}';
 
   -- Next year: same provider keeps the contract, entries stored for later move along.
   RESET ROLE;
@@ -69,6 +69,7 @@ BEGIN
   n := public.start_billing_year(pg_temp.req(10), s);
   ASSERT n = public.start_billing_year(pg_temp.req(10), s);
   INSERT INTO ids VALUES ('second', n);
+  ASSERT pg_temp.state('second') @> '{"expected_usage":14000}';
   ASSERT (SELECT count(*) FROM public.billing_years WHERE meter_id = m) = 2 AND (SELECT count(*) FROM public.supply_contracts WHERE meter_id = m) = 1;
   ASSERT (SELECT array_agg(abschlag ORDER BY valid_from) FROM public.year_payments WHERE year_id = n) = ARRAY[130, 140]::numeric[];
   ASSERT (SELECT max(valid_from) FROM public.year_payments WHERE year_id = y) = '2025-06-01';
@@ -76,6 +77,18 @@ BEGIN
   PERFORM pg_temp.refused('40001', format('SELECT public.start_billing_year(pg_temp.req(11), %L)', s));
   -- Moving a boundary into the neighbour is refused.
   PERFORM pg_temp.refused('22023', format('SELECT public.save_billing_year(%L, %L, %L)', y, pg_temp.state('first'), '{"ends_before":"2026-03-01"}'));
+
+  -- A late correction in the first year leaves the second one alone.
+  RESET ROLE;
+  DELETE FROM public.contract_prices WHERE valid_from = '2026-01-01' AND contract_id = (SELECT id FROM public.supply_contracts WHERE meter_id = m);
+  SET LOCAL ROLE authenticated;
+  PERFORM public.change_year_value(pg_temp.req(15), jsonb_build_object('year_id', y, 'kind', 'price', 'valid_from', '2025-10-01', 'expected', null, 'entry', '{"grundpreis":11,"arbeitspreis":14}'::jsonb));
+  ASSERT (SELECT array_agg(grundpreis || ':' || COALESCE(arbeitspreis::text, '-') ORDER BY valid_from) FROM public.contract_prices p JOIN public.supply_contracts c ON c.id = p.contract_id WHERE c.meter_id = m) = ARRAY['11:-', '11:14', '11:-'];
+  PERFORM public.change_year_value(pg_temp.req(16), jsonb_build_object('year_id', n, 'kind', 'price', 'valid_from', '2026-01-01', 'expected', '{"grundpreis":11,"arbeitspreis":null}'::jsonb, 'entry', '{"grundpreis":11,"arbeitspreis":13}'::jsonb));
+  -- A moved start takes the price along in a contract that runs on, too.
+  PERFORM public.save_billing_year(n, pg_temp.state('second'), '{"starts_on":"2026-01-10"}');
+  ASSERT (SELECT max(valid_from) FROM public.contract_prices p JOIN public.supply_contracts c ON c.id = p.contract_id WHERE c.meter_id = m) = '2026-01-10';
+  PERFORM public.save_billing_year(n, pg_temp.state('second'), '{"starts_on":"2026-01-01"}');
 
   -- Another provider in the middle of the year ends contract and year.
   PERFORM public.change_year_value(pg_temp.req(12), jsonb_build_object('year_id', n, 'kind', 'price', 'valid_from', '2026-09-01', 'expected', null, 'entry', '{"grundpreis":9,"arbeitspreis":15}'::jsonb));

@@ -55,4 +55,10 @@ describe('meterData', () => {
     expect(data.ratesByContract.b.map(rate => [rate.effective_from, rate.arbeitspreis])).toEqual([['2026-01-01', 30], ['2027-01-01', 33]]);
     expect(data.entriesByContract.b.map(entry => [entry.kind, entry.valid_from])).toEqual([['price', '2025-01-01'], ['payment', '2026-01-01'], ['price', '2027-01-01']]);
   });
+  it('names the price of the year before that applies again when a year loses its first one', () => {
+    const prices = [{ contract_id: 's', valid_from: '2025-01-01', grundpreis: 10, arbeitspreis: 30 }, { contract_id: 's', valid_from: '2026-01-01', grundpreis: 10, arbeitspreis: 33 }];
+    const { entriesByContract } = meterData(false, [{ ...supply, contract_prices: prices }], [year('a', '2025-01-01', '2026-01-01', 90), year('b', '2026-01-01', null, 100)], []);
+    expect(entriesByContract.b.find(entry => entry.kind === 'price')?.fallback).toBe('2025-01-01');
+    expect(entriesByContract.a.find(entry => entry.kind === 'price')).not.toHaveProperty('fallback');
+  });
 });

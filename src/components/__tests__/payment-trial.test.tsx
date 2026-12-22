@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContractDetail } from '../contract-detail';
-import { understandingFixture } from '@/lib/understanding-fixture';
+import { entriesFor, understandingFixture } from '@/lib/understanding-fixture';
 
 const { rpc, loadMeterData } = vi.hoisted(() => ({ rpc: vi.fn(), loadMeterData: vi.fn() }));
 vi.mock('@/lib/contracts', async original => ({ ...await original<typeof import('@/lib/contracts')>(), loadMeterData }));
@@ -55,10 +55,16 @@ describe('Abschlag ausprobieren', () => {
   });
   it('nennt später eingetragene Abschläge, die den neuen wieder beenden', async () => {
     const later = { ...rates[1], effective_from: '2026-11-01', abschlag: 90 };
-    render(<ContractDetail initialMeter={meter} initialData={{ ...data, ratesByContract: { ...data.ratesByContract, [contract.id]: [...rates, later] } }} asOf="2026-09-15" />);
+    render(<ContractDetail initialMeter={meter} initialData={{ ...data, ratesByContract: { ...data.ratesByContract, [contract.id]: [...rates, later] }, entriesByContract: { ...data.entriesByContract, [contract.id]: entriesFor([...rates, later], false) } }} asOf="2026-09-15" />);
     expect(screen.getByText(/^Ab 1\. November ist schon ein anderer Abschlag eingetragen/)).toBeVisible();
     await click(/gleicht aus/);
     expect(screen.getByText(/^mit .* ab 1\. Oktober/)).toBeVisible();
+    expect(screen.getByText(/^Ab 1\. November ist schon ein anderer Abschlag eingetragen/)).toBeVisible();
+  });
+  it('nennt auch einen späteren Eintrag, der heute nichts ändert', async () => {
+    const same = { kind: 'payment' as const, valid_from: '2026-11-01', values: { abschlag: rates.at(-1)!.abschlag } };
+    render(<ContractDetail initialMeter={meter} initialData={{ ...data, entriesByContract: { ...data.entriesByContract, [contract.id]: [...data.entriesByContract[contract.id], same] } }} asOf="2026-09-15" />);
+    await click('Mit mehr ausprobieren');
     expect(screen.getByText(/^Ab 1\. November ist schon ein anderer Abschlag eingetragen/)).toBeVisible();
   });
 });

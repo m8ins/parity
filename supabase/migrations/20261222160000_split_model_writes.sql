@@ -1,6 +1,7 @@
 -- Checked writes for supply contracts and billing years. Additive: the old tables and
--- functions keep working, nothing here is called until the app is switched over.
--- Before the cutover (supabase/cutover) every refill_split_model() discards these writes.
+-- functions keep working. Clients may call the write functions only between
+-- supabase/cutover/1_cutover.sql, which grants them, and 2_back.sql: a preview on the
+-- same database cannot store anything where the live app would not see it.
 -- To undo: DROP the eight functions, the two tables and the column.
 BEGIN;
 
@@ -165,6 +166,14 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'An diesem Tag läuft kein Vertrag' USING ERRCODE = '22023'; END IF;
     SELECT jsonb_build_object('grundpreis', p.grundpreis, 'arbeitspreis', p.arbeitspreis) INTO previous
       FROM public.contract_prices p WHERE p.contract_id = supply AND p.valid_from = day;
+    -- The next year keeps the price it began with, also when it only inherited it.
+    INSERT INTO public.contract_prices (contract_id, valid_from, grundpreis, arbeitspreis)
+      SELECT supply, following.starts_on, p.grundpreis, p.arbeitspreis
+      FROM (SELECT min(y.starts_on) AS starts_on FROM public.billing_years y WHERE y.meter_id = billing_year.meter_id AND y.starts_on > billing_year.starts_on) following
+      JOIN public.supply_contracts c ON c.id = supply AND (c.ends_before IS NULL OR following.starts_on < c.ends_before)
+      JOIN public.contract_prices p ON p.contract_id = supply AND p.valid_from <= following.starts_on
+      ORDER BY p.valid_from DESC LIMIT 1
+      ON CONFLICT (contract_id, valid_from) DO NOTHING;
   ELSIF kind = 'payment' THEN
     SELECT jsonb_build_object('abschlag', p.abschlag) INTO previous FROM public.year_payments p WHERE p.year_id = billing_year.id AND p.valid_from = day;
   ELSIF kind = 'factor' AND EXISTS (SELECT 1 FROM public.meters m WHERE m.id = billing_year.meter_id AND m.type = 'gas') THEN
@@ -214,6 +223,7 @@ DECLARE
   ends date;
   settled numeric;
   settled_on date;
+  own_price boolean; -- the year's first day carries a price entry
 BEGIN
   y := public.lock_own_year(p_year_id);
   SELECT * INTO supply FROM public.supply_contracts c
@@ -242,15 +252,20 @@ BEGIN
 
   IF starts <> y.starts_on THEN
     -- What applied from the first day still does. Later entries must not fall outside.
+    own_price := EXISTS (SELECT 1 FROM public.contract_prices p WHERE p.contract_id = supply.id AND p.valid_from = y.starts_on);
     IF EXISTS (SELECT 1 FROM public.year_payments p WHERE p.year_id = y.id AND p.valid_from > y.starts_on AND p.valid_from <= starts)
       OR EXISTS (SELECT 1 FROM public.year_gas_factors f WHERE f.year_id = y.id AND f.valid_from > y.starts_on AND f.valid_from <= starts)
-      OR (supply.starts_on = y.starts_on AND EXISTS (SELECT 1 FROM public.contract_prices p WHERE p.contract_id = supply.id AND p.valid_from > y.starts_on AND p.valid_from <= starts)) THEN
+      OR ((own_price OR supply.starts_on = y.starts_on) AND EXISTS (SELECT 1 FROM public.contract_prices p WHERE p.contract_id = supply.id AND p.valid_from > y.starts_on AND p.valid_from <= starts)) THEN
       RAISE EXCEPTION 'Der Beginn würde spätere Preise oder Abschläge ausschließen' USING ERRCODE = '22023';
     END IF;
     UPDATE public.year_payments SET valid_from = starts WHERE year_id = y.id AND valid_from = y.starts_on;
     UPDATE public.year_gas_factors SET valid_from = starts WHERE year_id = y.id AND valid_from = y.starts_on;
     IF supply.starts_on = y.starts_on THEN
       UPDATE public.supply_contracts SET starts_on = starts WHERE id = supply.id;
+    END IF;
+    IF own_price THEN
+      -- Moved earlier in a contract that runs on, it replaces what applied there before.
+      DELETE FROM public.contract_prices WHERE contract_id = supply.id AND valid_from >= starts AND valid_from < y.starts_on;
       UPDATE public.contract_prices SET valid_from = starts WHERE contract_id = supply.id AND valid_from = y.starts_on;
     END IF;
   END IF;
@@ -297,7 +312,8 @@ BEGIN
     IF y.settlement_amount IS NOT NULL THEN RAISE EXCEPTION 'Das abgerechnete Jahr würde gekürzt' USING ERRCODE = '22023'; END IF;
     UPDATE public.billing_years SET ends_before = starts WHERE id = y.id;
   END IF;
-  INSERT INTO public.billing_years (meter_id, starts_on, ends_before) VALUES (y.meter_id, starts, ends) RETURNING id INTO next_year;
+  -- The yearly usage stays the best known figure until the next bill.
+  INSERT INTO public.billing_years (meter_id, starts_on, ends_before, expected_usage) VALUES (y.meter_id, starts, ends, y.expected_usage) RETURNING id INTO next_year;
 
   SELECT * INTO supply FROM public.supply_contracts c WHERE c.meter_id = y.meter_id ORDER BY c.starts_on DESC LIMIT 1;
   -- Unknown providers count as different ones, as in refill_split_model().
@@ -340,7 +356,5 @@ $$;
 REVOKE ALL ON FUNCTION public.check_split_meter(uuid), public.claim_split_request(uuid, jsonb), public.finish_split_request(uuid, jsonb, uuid),
   public.lock_own_year(uuid), public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
   public.save_billing_year(uuid, jsonb, jsonb), public.start_billing_year(uuid, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
-  public.save_billing_year(uuid, jsonb, jsonb), public.start_billing_year(uuid, jsonb) TO authenticated;
 NOTIFY pgrst, 'reload schema';
 COMMIT;

@@ -8,6 +8,9 @@ DROP TRIGGER refuse_old_model ON public.contracts;
 DROP TRIGGER refuse_old_model ON public.rates;
 DROP TRIGGER refuse_old_model ON public.condition_revisions;
 DROP FUNCTION public.refuse_old_model();
+-- The new app, also in tabs left open, refuses changes from here on instead of losing them.
+REVOKE EXECUTE ON FUNCTION public.create_meter(uuid, jsonb), public.change_year_value(uuid, jsonb),
+  public.save_billing_year(uuid, jsonb, jsonb), public.start_billing_year(uuid, jsonb) FROM authenticated;
 ALTER FUNCTION public.refill_split_model_retired() RENAME TO refill_split_model;
 
 -- One entry per day on which anything changes. The same rule as yearConditions() in
@@ -56,7 +59,8 @@ BEGIN
   IF (SELECT count(*) FROM public.contracts) <> (SELECT count(*) FROM public.billing_years) THEN RAISE EXCEPTION 'Nicht jedes Abrechnungsjahr wurde zurückgeschrieben'; END IF;
 END;
 $$;
--- Not carried back: the old app shows these as missing. The yearly usage is not carried back either.
-SELECT m.name, c.* FROM pg_temp.conditions c JOIN public.billing_years y ON y.id = c.year_id JOIN public.meters m ON m.id = y.meter_id
+-- Not carried back. The old app calculates with the entry from `applies_instead` until
+-- these are entered there by hand; without one it shows no forecast.
+SELECT m.name, c.*, (SELECT max(r.effective_from) FROM public.rates r WHERE r.contract_id = c.year_id AND r.effective_from <= c.day) AS applies_instead FROM pg_temp.conditions c JOIN public.billing_years y ON y.id = c.year_id JOIN public.meters m ON m.id = y.meter_id
   WHERE num_nulls(c.grundpreis, c.arbeitspreis, c.abschlag, c.umrechnungsfaktor) > 0 ORDER BY 1, 3;
 COMMIT;
