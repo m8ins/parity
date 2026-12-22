@@ -114,7 +114,8 @@ a.parity-link:active { color: var(--cmp-link-active); }
   background: var(--sys-color-background-disabled); color: var(--sys-color-content-disabled);
   border-color: var(--sys-color-border-weak); box-shadow: none; opacity: 1; cursor: not-allowed;
 }
-.parity-control:focus-visible, html[data-keyboard=true] .parity-input:focus, html[data-keyboard=true] .parity-select:focus, .parity-select:focus-visible,
+/* An input inside a group has no ring of its own: the group draws it. */
+.parity-control:focus-visible, html[data-keyboard=true] .parity-input:not(.parity-input-group *):focus, html[data-keyboard=true] .parity-select:focus, .parity-select:focus-visible,
 .parity-tab:focus-visible, .parity-close:focus-visible, a:focus-visible, summary:focus-visible {
   outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset);
 }
@@ -134,7 +135,6 @@ a.parity-link:active { color: var(--cmp-link-active); }
 .parity-input-group .parity-input { border: 0; background: transparent; box-shadow: none; }
 .parity-input-group:focus-within { border-color: var(--sys-color-content-primary); }
 html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-focus-width) solid var(--cmp-form-border-focus); outline-offset: var(--sys-focus-offset); }
-.parity-input-group .parity-input:focus-visible { outline: none; }
 .parity-input-group:has([aria-invalid=true]) { border-color: var(--cmp-form-border-error); border-width: var(--sys-error-width); }
 .parity-surface { border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-card); }
 .parity-popup { background: var(--sys-color-background-surface-1); color: var(--sys-color-content-primary); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-control); box-shadow: var(--sys-shadow-popover); max-width: calc(100vw - 2rem); }

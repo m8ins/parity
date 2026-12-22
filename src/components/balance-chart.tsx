@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { shiftDate } from '@/lib/billing-period';
 import { balanceWords, euro, longDay } from '@/lib/outcome';
 import type { CostPoint } from '@/lib/payment-plan';
 
@@ -11,6 +12,8 @@ const month = (date: string) => new Intl.DateTimeFormat('de-DE', { month: 'short
 export function BalanceChart({ series, covered }: { series: CostPoint[]; covered: number }) {
   const [active, setActive] = useState<number | null>(null);
   const first = Date.parse(series[0].date), last = series[series.length - 1];
+  // The series ends the morning after the billing year, like the readings do.
+  const lastDay = shiftDate(last.date, -1);
   const span = Date.parse(last.date) - first;
   const top = Math.max(last.cost, covered, 1) * 1.06;
   const x = (point: CostPoint) => (Date.parse(point.date) - first) / span * 100;
@@ -34,7 +37,7 @@ export function BalanceChart({ series, covered }: { series: CostPoint[]; covered
   return <div className="balance-chart">
     <div className="balance-chart-plot" onPointerMove={follow} onPointerDown={follow} onPointerLeave={() => setActive(null)}>
       <svg role="img" viewBox="0 0 100 100" preserveAspectRatio="none"
-        aria-label={`Kosten von ${longDay(series[0].date)} bis ${longDay(last.date)}: am Ende ${euro(last.cost)}. Die Abschläge decken ${euro(covered)}, das ergibt ${amount} ${word}.`}>
+        aria-label={`Kosten von ${longDay(series[0].date)} bis ${longDay(lastDay)}: am Ende ${euro(last.cost)}. Die Abschläge decken ${euro(covered)}, das ergibt ${amount} ${word}.`}>
         <line data-line="base" x1="0" y1="100" x2="100" y2="100" />
         {point && <line data-line="cursor" x1={x(point)} x2={x(point)} y1="0" y2="100" />}
         <line data-line="covered" x1="0" x2="100" y1={y(covered)} y2={y(covered)} />
@@ -46,7 +49,7 @@ export function BalanceChart({ series, covered }: { series: CostPoint[]; covered
       <span className="balance-chart-covered" aria-hidden="true" style={{ top: `${y(covered)}%`, transform: y(covered) > 80 ? 'translateY(-100%)' : undefined }}>Abschläge decken {euro(covered)}</span>
       {now && now !== last && <span className="balance-chart-dot" style={{ left: `${x(now)}%`, top: `${y(now.cost)}%` }} />}
       {point && <div className="balance-chart-tip" style={x(point) > 50 ? { right: `${100 - x(point)}%`, marginRight: '.5rem' } : { left: `${x(point)}%`, marginLeft: '.5rem' }}>
-        <strong>{longDay(point.date)}</strong>
+        <strong>{longDay(point === last ? lastDay : point.date)}</strong>
         <span><span>Kosten{point.measured ? '' : ', geschätzt'}</span>{euro(point.cost)}</span>
       </div>}
     </div>

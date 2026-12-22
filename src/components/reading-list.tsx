@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { noCheck, readingChecker } from '@/lib/reading-check';
@@ -9,9 +8,9 @@ import { longDay } from '@/lib/outcome';
 import { formatReading, latestReading, localToday, readingSchema, readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { Meter, MeterData } from '@/lib/types';
+import { FlowHead } from './flow-head';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Button } from './ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { useUnloadGuard } from './use-unload-guard';
 
@@ -43,7 +42,6 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [leaving, setLeaving] = useState(false);
   const drafts = useRef(new Map<string, ReadingDraft>());
   const inFlight = useRef(false);
   const inputs = useRef(new Map<string, HTMLInputElement>());
@@ -122,11 +120,9 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     router.push(back); router.refresh();
   }
 
-  return <main className="parity-page reading-page">
-    <div className="reading-page-head">
-      <h1>Ablesen</h1>
-      <Link href={back} className="text-action" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); else if (dirty) { event.preventDefault(); setLeaving(true); } }}>Abbrechen</Link>
-    </div>
+  return <main className="parity-page flow-page">
+    <FlowHead title="Ablesen" back={back} busy={busy} dirty={dirty} pending={items.some(item => item.pending)} stay="Weiter ablesen"
+      discardText="Deine Zählerstände sind noch nicht gespeichert." pendingText="Mindestens ein Stand ist noch nicht bestätigt. Er bleibt in diesem Tab erhalten, bis du ihn prüfst." />
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
         <label htmlFor="reading-date">Datum</label>
@@ -168,17 +164,5 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
       {message && <p className="form-error" role="alert">{message}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Wird gespeichert …' : saveLabel(ready.length, items.filter(item => !item.row.saved).length)}</Button>
     </form>
-    <Dialog open={leaving} onOpenChange={setLeaving}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{items.some(item => item.pending) ? 'Später weiterprüfen?' : 'Eingaben verwerfen?'}</DialogTitle>
-          <DialogDescription>{items.some(item => item.pending) ? 'Mindestens ein Stand ist noch nicht bestätigt. Er bleibt in diesem Tab erhalten, bis du ihn prüfst.' : 'Deine Zählerstände sind noch nicht gespeichert.'}</DialogDescription>
-        </DialogHeader>
-        <div className="form-actions setup-actions">
-          <Button variant="outline" onClick={() => setLeaving(false)}>Weiter ablesen</Button>
-          <Button onClick={() => router.push(back)}>{items.some(item => item.pending) ? 'Später prüfen' : 'Verwerfen'}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   </main>;
 }

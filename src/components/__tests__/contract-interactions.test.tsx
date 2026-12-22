@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { Dashboard } from '../dashboard';
 import { ContractDetail } from '../contract-detail';
 import type { Meter, Contract, Rate, MeterData } from '@/lib/types';
-import type { User } from '@supabase/supabase-js';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }),
@@ -56,9 +55,8 @@ describe('Meter Interactions', () => {
 
             render(
                 <Dashboard
-                    user={{ id: 'u1' } as User}
-                    initialMeters={initialMeters}
-                    initialData={initialData}
+                    meters={initialMeters}
+                    data={initialData}
                 />
             );
 
