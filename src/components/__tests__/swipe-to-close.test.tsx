@@ -7,7 +7,7 @@ beforeEach(() => {
   onOpenChange.mockReset();
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
 });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const show = ({ showCloseButton = true, sheet = '1' } = {}) => {
   render(<Dialog open onOpenChange={onOpenChange}><DialogContent showCloseButton={showCloseButton} style={{ '--dialog-sheet': sheet } as React.CSSProperties}>
@@ -16,12 +16,15 @@ const show = ({ showCloseButton = true, sheet = '1' } = {}) => {
   </DialogContent></Dialog>);
   return screen.getByRole('dialog');
 };
+/** Radix' scroll lock reads changedTouches. */
+const at = (clientX: number, clientY: number) => ({ touches: [{ clientX, clientY }], changedTouches: [{ clientX, clientY }] });
+const lifted = { touches: [], changedTouches: [{ clientX: 0, clientY: 0 }] };
 /** Moves in two steps. `rest`: the finger stays before it lifts, so it is no flick. */
 const drag = async (target: Element, y: number, { x = 0, rest = true } = {}) => {
-  fireEvent.touchStart(target, { touches: [{ clientX: 0, clientY: 0 }] });
-  for (const part of [0.5, 1]) fireEvent.touchMove(target, { touches: [{ clientX: x * part, clientY: y * part }] });
+  fireEvent.touchStart(target, at(0, 0));
+  for (const part of [0.5, 1]) fireEvent.touchMove(target, at(x * part, y * part));
   if (rest) await new Promise(resolve => setTimeout(resolve, 100));
-  fireEvent.touchEnd(target, { touches: [] });
+  fireEvent.touchEnd(target, lifted);
   await act(() => new Promise(resolve => requestAnimationFrame(() => resolve(undefined))));
 };
 
@@ -41,6 +44,38 @@ describe('Sheet wegwischen', () => {
     const sheet = show(); await drag(screen.getByText('Aufgabe'), y, { x });
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(sheet.style.transform).toBe('');
+  });
+  it('stays open when the sheet is pushed back up before letting go', async () => {
+    const sheet = show(), title = screen.getByText('Aufgabe');
+    fireEvent.touchStart(title, at(0, 0));
+    for (const y of [150, 300, 180]) {
+      fireEvent.touchMove(title, at(0, y));
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    fireEvent.touchEnd(title, lifted);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(sheet.style.transform).toBe('');
+  });
+  it('keeps a wobbly tap a tap', () => {
+    const sheet = show(), title = screen.getByText('Aufgabe');
+    fireEvent.touchStart(title, at(0, 0));
+    expect(fireEvent.touchMove(title, at(0, 3))).toBe(true);
+    expect(sheet.style.transform).toBe('');
+  });
+  it('finishes the gesture although the touched element was replaced', async () => {
+    const sheet = show(), list = screen.getByTestId('list'), text = list.appendChild(document.createElement('p'));
+    fireEvent.touchStart(text, at(0, 0));
+    fireEvent.touchMove(text, at(0, 50));
+    expect(sheet.style.transform).toBe('translateY(50px)');
+    text.remove();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    fireEvent.touchEnd(text, lifted);
+    expect(sheet.style.transform).toBe('');
+  });
+  it('leaves one finger to a zoomed view', async () => {
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 500, offsetTop: 0, scale: 2 }));
+    show(); await drag(screen.getByText('Aufgabe'), 300);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
   it('leaves the gesture to a scrolled list and to the cursor of the focused field', async () => {
     show();

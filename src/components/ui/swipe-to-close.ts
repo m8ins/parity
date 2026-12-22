@@ -2,6 +2,8 @@ import { useEffect, type RefObject } from 'react';
 
 /** A slow drag closes from this share of the sheet's height, a flick from this speed (px per ms). */
 const CLOSE_SHARE = 0.3, FLICK_SPEED = 0.5, FLICK_MIN = 24;
+/** Up to here (px) it is still a tap. Below 10, where iOS starts its own scrolling. */
+const SLOP = 6;
 /** A finger resting this long (ms) before it lifts is no flick. */
 const REST = 80;
 
@@ -21,6 +23,7 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
     const sheet = button?.closest<HTMLElement>('[data-slot=dialog-content]');
     if (!button || !sheet) return;
 
+    const listeners = new AbortController(), { signal } = listeners;
     let start: { x: number; y: number } | null = null;
     let dragging = false, offset = 0, speed = 0, movedAt = 0;
 
@@ -34,22 +37,27 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
     };
     const onStart = (event: TouchEvent) => {
       if (event.touches.length > 1) { cancel(); return; }
-      const target = event.target as Element;
+      const target = event.target as HTMLElement;
       // The stylesheet decides where a dialog is a sheet.
       if (!getComputedStyle(sheet).getPropertyValue('--dialog-sheet')) return;
+      // Zoomed in, one finger moves the view.
+      if ((window.visualViewport?.scale ?? 1) > 1.01) return;
       // In the focused field, dragging moves the text cursor.
       if (target === document.activeElement && target.matches('input, textarea')) return;
       if (!atTop(target, sheet)) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
       offset = 0; movedAt = event.timeStamp;
+      // If the touched element is replaced while dragging, its events no longer reach the sheet.
+      target.addEventListener('touchend', onEnd, { signal });
+      target.addEventListener('touchcancel', cancel, { signal });
     };
     const onMove = (event: TouchEvent) => {
       if (!start) return;
       const x = event.touches[0].clientX - start.x, y = event.touches[0].clientY - start.y;
       if (!dragging) {
-        if (!x && !y) return;
+        if (Math.hypot(x, y) < SLOP) return;
         // The first direction decides: anything but down stays a scroll.
-        if (y <= Math.abs(x)) { start = null; return; }
+        if (y <= Math.abs(x) || !event.cancelable) { start = null; return; }
         dragging = true;
         sheet.style.transition = 'none';
       }
@@ -60,15 +68,16 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
       sheet.style.transform = `translateY(${offset}px)`;
     };
     const onEnd = (event: TouchEvent) => {
-      const flick = speed > FLICK_SPEED && offset > FLICK_MIN && event.timeStamp - movedAt < REST;
-      if (!dragging || !flick && offset < sheet.offsetHeight * CLOSE_SHARE) { cancel(); return; }
+      const moving = event.timeStamp - movedAt < REST;
+      const flick = moving && speed > FLICK_SPEED && offset > FLICK_MIN;
+      const pushedBack = moving && speed < -0.1;
+      if (!dragging || pushedBack || !flick && offset < sheet.offsetHeight * CLOSE_SHARE) { cancel(); return; }
       start = null; dragging = false;
       button.click();
       // Still open: the dialog asks first, or it is busy.
       requestAnimationFrame(() => { if (sheet.dataset.state === 'open') settle(); });
     };
 
-    const listeners = new AbortController(), { signal } = listeners;
     sheet.addEventListener('touchstart', onStart, { passive: true, signal });
     sheet.addEventListener('touchmove', onMove, { passive: false, signal });
     sheet.addEventListener('touchend', onEnd, { signal });
