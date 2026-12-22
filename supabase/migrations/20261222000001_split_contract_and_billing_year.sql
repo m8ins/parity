@@ -74,7 +74,9 @@ CREATE FUNCTION public.refill_split_model()
 RETURNS TABLE (period_id uuid, rate_id uuid, effective_from date)
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-  LOCK TABLE public.meters, public.contracts, public.rates IN SHARE MODE;
+  -- Reads go on. EXCLUSIVE also waits for the row locks the app's functions take first,
+  -- which a weaker lock would run into as a deadlock.
+  LOCK TABLE public.meters, public.contracts, public.rates IN EXCLUSIVE MODE;
   IF EXISTS (SELECT 1 FROM public.rates r GROUP BY r.contract_id, r.effective_from HAVING count(*) > 1) THEN
     RAISE EXCEPTION 'Zwei Konditionen am selben Tag. Bitte zuerst klären.' USING ERRCODE = '23505';
   END IF;

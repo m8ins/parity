@@ -7,8 +7,8 @@ Die Migration `20261222000001_split_contract_and_billing_year.sql` legt fünf Ta
 ## Ablauf
 
 1. Alle früheren Migrationen auf eine leere Datenbank anwenden, dann `fixture.sql`, dann die neue Migration.
-2. `psql -At -f export.sql > export.json`
-3. `PARITY_EXPORT=/pfad/export.json npx vitest run docs/verification/split-model`
+2. `psql -At -f export.sql > ~/parity-backup/export.json`
+3. `PARITY_EXPORT=~/parity-backup/export.json npx vitest run docs/verification/split-model`
 
 Der Export enthält Haushaltsdaten und gehört nicht ins Repository. Ohne `PARITY_EXPORT` wird der Vergleich übersprungen.
 
