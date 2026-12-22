@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { calculateProjection } from './calculations';
+import { projectWithAllReadings } from './projection-fixture';
 import { Meter, Contract, Reading, Rate } from './types';
 
 describe('calculateProjection', () => {
@@ -57,7 +57,7 @@ describe('calculateProjection', () => {
     const meter = createMeter('electricity');
     const contract = createContract();
     const readings = createReadings([{ date: '2024-01-01', value: 1000 }]);
-    const result = calculateProjection(meter, contract, readings, []);
+    const result = projectWithAllReadings(meter, contract, readings, []);
     expect(result).toBeNull();
   });
 
@@ -72,7 +72,7 @@ describe('calculateProjection', () => {
     ]);
 
     const rates = [createRate(30)];
-    const result = calculateProjection(meter, contract, readings, rates);
+    const result = projectWithAllReadings(meter, contract, readings, rates);
 
     expect(result).not.toBeNull();
     expect(result?.projectedYearlyConsumption).toBeCloseTo(3660, 0);
@@ -86,8 +86,8 @@ describe('calculateProjection', () => {
       { date: '2024-01-01', value: 1000 },
       { date: '2024-04-01', value: 1440 },
     ]);
-    const gas = calculateProjection(createMeter('gas'), contract, readings, [createRate(9.33)]);
-    const linear = calculateProjection(createMeter('electricity'), contract, readings, []);
+    const gas = projectWithAllReadings(createMeter('gas'), contract, readings, [createRate(9.33)]);
+    const linear = projectWithAllReadings(createMeter('electricity'), contract, readings, []);
 
     expect(gas?.projectedYearlyConsumption).toBeCloseTo(1000, 6);
     expect(linear?.projectedYearlyConsumption).toBeCloseTo((440 / 91) * 366, 6);
@@ -99,7 +99,7 @@ describe('calculateProjection', () => {
       { date: '2024-01-01', value: 100 },
       { date: '2024-04-01', value: 144 },
     ]);
-    const result = calculateProjection(createMeter('gas'), contract, readings, [
+    const result = projectWithAllReadings(createMeter('gas'), contract, readings, [
       createRate(9.33, { umrechnungsfaktor: 10 }),
     ]);
     expect(result?.projectedYearlyConsumption).toBeCloseTo(1000, 6);
@@ -115,7 +115,7 @@ describe('calculateProjection', () => {
       { date: '2024-01-01', value: 1000 },
       { date: '2024-02-01', value: 1310 }, // 31 days * 10 = 310
     ]);
-    const result = calculateProjection(meter, contract, readings, []);
+    const result = projectWithAllReadings(meter, contract, readings, []);
 
     expect(result?.chartData).toBeDefined();
     expect(result?.chartData.length).toBeGreaterThanOrEqual(12);
@@ -150,13 +150,13 @@ describe('calculateProjection', () => {
     ];
     const rates = [createRate(30)];
 
-    const scoped = calculateProjection(
+    const scoped = projectWithAllReadings(
       meter,
       contract2024,
       createReadings([...within2024, { date: '2025-07-01', value: 9000 }]),
       rates,
     );
-    const isolated = calculateProjection(
+    const isolated = projectWithAllReadings(
       meter,
       contract2024,
       createReadings(within2024),
@@ -178,13 +178,13 @@ describe('calculateProjection', () => {
     ]);
 
     // High abschlag → overpaid → positive difference (Erstattung).
-    const overpaid = calculateProjection(meter, contract, readings, [
+    const overpaid = projectWithAllReadings(meter, contract, readings, [
       createRate(30, { abschlag: 1000 }),
     ]);
     expect(overpaid?.difference).toBeGreaterThan(0);
 
     // Tiny abschlag → underpaid → negative difference (Nachzahlung).
-    const underpaid = calculateProjection(meter, contract, readings, [
+    const underpaid = projectWithAllReadings(meter, contract, readings, [
       createRate(30, { abschlag: 1 }),
     ]);
     expect(underpaid?.difference).toBeLessThan(0);
@@ -200,7 +200,7 @@ describe('calculateProjection', () => {
     ]);
     const rate = createRate(30, { grundpreis: 10 });
 
-    const result = calculateProjection(meter, contract, readings, [rate]);
+    const result = projectWithAllReadings(meter, contract, readings, [rate]);
 
     expect(result?.monthlyBreakdown).toHaveLength(2);
     expect(result?.monthlyBreakdown[0].consumption).toBeCloseTo(100);
@@ -222,7 +222,7 @@ describe('calculateProjection', () => {
     ]);
     const rate = createRate(30, { grundpreis: 10, effective_from: '2025-07-01' });
 
-    const result = calculateProjection(meter, contract, readings, [rate]);
+    const result = projectWithAllReadings(meter, contract, readings, [rate]);
 
     expect(result).not.toBeNull();
     const julyEntry = result!.monthlyBreakdown.find((m) =>

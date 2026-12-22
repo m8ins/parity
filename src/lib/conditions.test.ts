@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activeRate, calculateProjection } from './calculations';
+import { activeRate } from './calculations';
+import { projectWithAllReadings } from './projection-fixture';
 import { conditionErrors, conditionPayload, conditionRange, conditionValues, deletionEffect } from './conditions';
 import { understandingFixture } from './understanding-fixture';
 const { meter, data } = understandingFixture();
@@ -51,12 +52,12 @@ describe('dated condition changes', () => {
   it('splits backdated and later prices with fixed independent 15/9/7 day expectations', () => {
     const middle = { ...first, id: 'middle', effective_from: '2025-01-16', grundpreis: 20, arbeitspreis: 40, abschlag: 150 };
     const readings = [{ id: 'a', meter_id: meter.id, date: '2025-01-01', value: 0, created_at: '' }, { id: 'b', meter_id: meter.id, date: '2025-02-01', value: 310, created_at: '' }];
-    const result = calculateProjection(meter, contract, readings, [later, middle, first])!;
+    const result = projectWithAllReadings(meter, contract, readings, [later, middle, first])!;
     // 10kWh per day: 15*.30 + 9*.40 + 7*.50, then daily base proration.
     const expected = 45 + 36 + 35 + (15 * 10 + 9 * 20 + 7 * 10) * 12 / 365;
     expect(result.projectedYearlyCost).toBeCloseTo(expected, 8);
     expect(result.currentYearlyPayment).toBeCloseTo((15 * 100 + 9 * 150 + 7 * 200) * 12 / 365, 8);
     expect(result.monthlyBreakdown[0].cost).toBeCloseTo(expected, 8);
-    expect(calculateProjection(meter, contract, readings, [later])!.projectedYearlyCost).toBeNull();
+    expect(projectWithAllReadings(meter, contract, readings, [later])!.projectedYearlyCost).toBeNull();
   });
 });
