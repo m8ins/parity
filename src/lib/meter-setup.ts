@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addOneYear } from './contracts';
 import { periodOutcome, type PeriodOutcome } from './outcome';
-import { discardReadingDraft, sendReading } from './reading-request';
+import { discardReadingDraft, rejectedCodes, sendReading } from './reading-request';
 import { readingSchema } from './readings';
 import { ELECTRICITY_WEIGHTS, GAS_WEIGHTS, type MeterType } from './types';
 
@@ -38,19 +38,18 @@ export function validateSetup(values: SetupValues, today = localToday()): SetupE
   if (values.name.trim().length < 2) errors.name = 'Bitte einen Namen mit mindestens zwei Zeichen eingeben.';
   if (!readingSchema.shape.date.safeParse(values.start).success) errors.start = 'Bitte ein gültiges Datum eingeben, das nicht in der Zukunft liegt.';
   else if (addOneYear(values.start) <= today) errors.start = 'Der Beginn muss in den letzten zwölf Monaten liegen.';
-  const asked = setupSteps(values, today).flat();
-  const optional: SetupField[] = ['reading_start', 'reading_today'];
-  for (const key of ['arbeitspreis', 'grundpreis', 'umrechnungsfaktor', 'abschlag', ...optional] as const) {
+  const asked = setupSteps(values, today).flat(), hasToday = asked.includes('reading_today');
+  for (const key of ['arbeitspreis', 'grundpreis', 'umrechnungsfaktor', 'abschlag', 'reading_start', 'reading_today'] as const) {
     if (!asked.includes(key)) continue;
-    if (!values[key].trim()) { if (!optional.includes(key)) errors[key] = 'Bitte eintragen.'; }
-    else if (!Number.isFinite(setupNumber(values[key]))) errors[key] = 'Nur Ziffern eingeben, Nachkommastellen mit Komma.';
+    const empty = !values[key].trim();
+    if (empty && !key.startsWith('reading_')) errors[key] = 'Bitte eintragen.';
+    if (!empty && !Number.isFinite(setupNumber(values[key]))) errors[key] = 'Nur Ziffern eingeben, Nachkommastellen mit Komma.';
   }
   const price = setupNumber(values.arbeitspreis);
   if (price > 0 && price < 1) errors.arbeitspreis = 'Bitte in Cent angeben, nicht in Euro.';
-  if (setupNumber(values.umrechnungsfaktor) === 0 && asked.includes('umrechnungsfaktor')) errors.umrechnungsfaktor = 'Der Faktor muss größer als 0 sein.';
-  const last = asked.includes('reading_today') ? 'reading_today' : 'reading_start';
-  if (!errors.reading_start && !values.reading_start.trim() && (last === 'reading_start' || !values.reading_today.trim())) errors[last] = 'Trag mindestens einen Stand ein.';
-  else if (last === 'reading_today' && setupNumber(values.reading_today) < setupNumber(values.reading_start)) errors.reading_today = 'Kleiner als der Stand zu Beginn. Zahlendreher?';
+  if (values.type === 'gas' && setupNumber(values.umrechnungsfaktor) === 0) errors.umrechnungsfaktor = 'Der Faktor muss größer als 0 sein.';
+  if (!values.reading_start.trim() && !(hasToday && values.reading_today.trim())) errors[hasToday ? 'reading_today' : 'reading_start'] = 'Trag mindestens einen Stand ein.';
+  if (hasToday && setupNumber(values.reading_today) < setupNumber(values.reading_start)) errors.reading_today = 'Kleiner als der Stand zu Beginn. Zahlendreher?';
   return errors;
 }
 
@@ -112,8 +111,7 @@ export async function sendSetup(client: SupabaseClient, userId: string, draft: S
     const session = await client.auth.getUser();
     if (session.error || session.data.user?.id !== userId) return { status: 'uncertain' };
     const { data: meterId, error } = await client.rpc('setup_meter', { p_request_id: draft.requestId, p_payload: setupPayload(draft.values, draft.today) });
-    // The transaction is known to have rolled back.
-    if (error && ['22023', '22007', '22008', '22P02', '23502'].includes(error.code)) { forgetSetupDraft(userId); return { status: 'rejected' }; }
+    if (error && rejectedCodes.includes(error.code)) { forgetSetupDraft(userId); return { status: 'rejected' }; }
     if (error || !meterId) return { status: 'uncertain' };
     const [, second] = setupReadings(draft.values, draft.today);
     const reading = second && await sendReading(client, userId, { requestId: draft.readingRequestId, displayValue: second.input, payload: { meter_id: meterId, date: second.date, value: second.value } });

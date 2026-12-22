@@ -332,7 +332,7 @@ html[data-keyboard=true] .reading-figure input:focus { outline: var(--sys-focus-
 .reading-warning { color: var(--sys-color-content-negative); }
 
 /* Adding a meter: one step at a time, the forecast before saving. */
-.flow-page:has(.setup-title) h1 { font: var(--sys-font-body); letter-spacing: inherit; }
+.flow-page[data-steps] h1 { font: var(--sys-font-body); letter-spacing: inherit; }
 .setup-body { display: grid; gap: var(--sys-gap-section); }
 .setup-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sys-gap-item); }
 .setup-title + .balance { margin-top: var(--sys-gap-group); }

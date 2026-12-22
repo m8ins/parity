@@ -11,8 +11,8 @@ import { readingUnit } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { MeterType } from '@/lib/types';
 import { Balance } from './balance-chart';
+import { FlowHead } from './flow-head';
 import { Button } from './ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './ui/input-group';
 import { useUnloadGuard } from './use-unload-guard';
@@ -53,15 +53,13 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   const [failure, setFailure] = useState<keyof typeof failures | null>(null);
   const [busy, setBusy] = useState(false);
   const [savedWithoutReading, setSavedWithoutReading] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
   const draft = useRef<SetupDraft | null>(null);
   const inFlight = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const pending = failure === 'uncertain';
   const locked = busy || pending || savedWithoutReading !== null;
-  const initial = initialSetupValues();
-  const dirty = savedWithoutReading === null && (step > 0 || (Object.keys(initial) as SetupField[]).some(key => key !== 'type' && key !== 'name' && values[key] !== initial[key])
-    || values.name !== typeName[values.type]);
+  const untouched = { ...initialSetupValues(), type: values.type, name: typeName[values.type] };
+  const dirty = savedWithoutReading === null && (step > 0 || (Object.keys(untouched) as SetupField[]).some(key => values[key] !== untouched[key]));
 
   // Session storage exists only in the browser: restore an unconfirmed request after mounting.
   useEffect(() => {
@@ -131,9 +129,9 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     const result = await sendSetup(createClient(), userId, draft.current);
     inFlight.current = false; setBusy(false);
     if (result.status !== 'saved') { setFailure(result.status); return; }
-    router.refresh();
     if (result.readingSaved) router.replace('/');
     else { setSavedWithoutReading(result.meterId); focusHeading(); }
+    router.refresh();
   }
 
   function field(key: Exclude<SetupField, 'type'>) {
@@ -159,12 +157,9 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   </main>;
 
   const outcome = step === SUMMARY ? setupOutcome(values, today) : null;
-  const unit = readingUnit(values.type);
-  return <main className="parity-page flow-page">
-    <div className="flow-page-head">
-      <h1>Zähler hinzufügen</h1>
-      <Link href="/" className="text-action" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); else if (dirty) { event.preventDefault(); setLeaving(true); } }}>Abbrechen</Link>
-    </div>
+  return <main className="parity-page flow-page" data-steps>
+    <FlowHead title="Zähler hinzufügen" back="/" busy={busy} dirty={dirty} pending={pending} stay={pending ? 'Jetzt prüfen' : 'Weiter einrichten'}
+      discardText="Es wurde noch kein Zähler angelegt." pendingText="Ob dein Zähler gespeichert wurde, ist noch offen. Deine Angaben bleiben in diesem Tab erhalten. Öffne „Zähler hinzufügen“ noch einmal, um es zu prüfen." />
     <form className="setup-body" onSubmit={submit} noValidate aria-busy={busy}>
       <div>
         {step > 0 && !locked && <button type="button" className="back-link" onClick={back}><ChevronLeft aria-hidden="true" />{steps[step - 1].title}</button>}
@@ -186,32 +181,16 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
       </RadioGroup.Root>}
       {!outcome && <div className="setup-fields">{setupSteps(values, today)[step].map(key => key !== 'type' && field(key))}</div>}
       {outcome && <dl className="setup-summary">
-        {[
-          ['Anbieter', values.provider.trim() || 'nicht eingetragen'],
-          ['Arbeitspreis', `${values.arbeitspreis} ct/kWh`],
-          ['Grundpreis', `${values.grundpreis} €/Monat`],
-          ...(values.type === 'gas' ? [['Umrechnung', `${values.umrechnungsfaktor} kWh/m³`]] : []),
-          ['Abrechnungsjahr', `ab ${longDay(values.start)}`],
-          ['Abschlag', `${values.abschlag} €/Monat`],
-          ...(values.reading_start.trim() ? [['Zählerstand zu Beginn', `${values.reading_start} ${unit}`]] : []),
-          ...(values.start !== today && values.reading_today.trim() ? [[pending ? `Zählerstand am ${longDay(today)}` : 'Zählerstand heute', `${values.reading_today} ${unit}`]] : []),
-        ].map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
+        {setupSteps(values, today).slice(1).flat().map(key => {
+          const { label, unit } = fieldText(key as Exclude<SetupField, 'type'>, readingUnit(values.type)), value = values[key].trim();
+          if (!value) return null;
+          return <div key={key}><dt>{key === 'provider' ? 'Anbieter' : key === 'reading_today' && pending ? `Zählerstand am ${longDay(today)}` : label}</dt>
+            <dd>{key === 'start' ? longDay(value) : unit ? `${value} ${unit}` : value}</dd></div>;
+        })}
       </dl>}
       {outcome && isPreview && <p className="setup-hint">Das ist eine Vorschau. Der Zähler kann trotzdem in deiner echten Parity-App erscheinen.</p>}
       {failure && <p className="form-error" role="alert">{failures[failure]}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Wird gespeichert …' : outcome ? pending ? 'Noch einmal speichern' : 'Speichern' : step === SUMMARY - 1 ? 'Prognose ansehen' : 'Weiter'}</Button>
     </form>
-    <Dialog open={leaving} onOpenChange={setLeaving}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{pending ? 'Später weiterprüfen?' : 'Eingaben verwerfen?'}</DialogTitle>
-          <DialogDescription>{pending ? 'Ob dein Zähler gespeichert wurde, ist noch offen. Deine Angaben bleiben in diesem Tab erhalten. Öffne „Zähler hinzufügen“ noch einmal, um es zu prüfen.' : 'Es wurde noch kein Zähler angelegt.'}</DialogDescription>
-        </DialogHeader>
-        <div className="form-actions setup-actions">
-          <Button variant="outline" onClick={() => setLeaving(false)}>{pending ? 'Jetzt prüfen' : 'Weiter einrichten'}</Button>
-          <Button onClick={() => router.push('/')}>{pending ? 'Später prüfen' : 'Verwerfen'}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   </main>;
 }

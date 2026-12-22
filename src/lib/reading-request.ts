@@ -6,6 +6,8 @@ export interface ReadingDraft {
   payload: { meter_id: string; date: string; value: number };
   displayValue: string;
 }
+/** Errors after which the transaction is known to have rolled back. */
+export const rejectedCodes = ['22023', '22007', '22008', '22P02', '23502'];
 const storageKey = (userId: string, meterId: string) => `parity:reading:${userId}:${meterId}`;
 
 /** An unconfirmed request from an earlier attempt. Throws when it is unreadable,
@@ -35,7 +37,7 @@ export async function sendReading(client: SupabaseClient, userId: string, draft:
     const session = await client.auth.getUser();
     if (session.error || session.data.user?.id !== userId) return { status: 'uncertain' };
     const { data, error } = await client.rpc('record_reading', { p_request_id: draft.requestId, p_payload: draft.payload });
-    if (error && ['22023', '22007', '22008', '22P02', '23502'].includes(error.code)) return { status: 'rejected' };
+    if (error && rejectedCodes.includes(error.code)) return { status: 'rejected' };
     if (error || !data) return { status: 'uncertain' };
     // A failed local cleanup must never turn a confirmed commit into a new insert.
     try { discardReadingDraft(userId, draft.payload.meter_id); } catch { /* same key remains safe */ }
