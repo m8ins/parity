@@ -10,37 +10,35 @@ export interface Meter {
   updated_at: string;
 }
 
-// Historical storage name: this is a billing period, not a separate contract entity.
+// A billing year as the app shows it, with the provider of the contract it begins with.
 export interface Contract {
   id: string;
   meter_id: string;
+  /** The contract it begins with. It may run on through later years. */ supply_id?: string;
   period_start: string; // ISO Date YYYY-MM-DD
   period_end?: string;
   provider?: string; // energy supplier for this period (e.g. "e.on", "Vattenfall")
   settlement_amount?: number; // signed €: >= 0 = Erstattung, < 0 = Nachzahlung
   settlement_date?: string; // ISO Date YYYY-MM-DD
-  created_at: string;
-  updated_at: string;
+  expected_usage?: number; // kWh per year according to the last bill
 }
 
-export interface Rate {
-  id: string;
-  contract_id: string;
-  effective_from: string; // ISO Date YYYY-MM-DD
-  grundpreis: number;     // €/month
-  arbeitspreis: number;   // ct/kWh
-  abschlag: number;       // €/month
-  umrechnungsfaktor: number; // kWh/m³ (1 for electricity)
-  created_at: string;
-}
-
-/** What applies from one day on. null = unknown. Every Rate satisfies it. */
+/** What applies from one day on. null = unknown. */
 export interface Conditions {
   effective_from: string;
-  grundpreis: number | null;
-  arbeitspreis: number | null;
-  abschlag: number | null;
-  umrechnungsfaktor: number | null;
+  grundpreis: number | null;   // €/month
+  arbeitspreis: number | null; // ct/kWh
+  abschlag: number | null;     // €/month
+  umrechnungsfaktor: number | null; // kWh/m³ (1 for electricity)
+}
+
+/** Prices, payment and gas factor change independently, each from its own day on. */
+export type EntryKind = 'price' | 'payment' | 'factor';
+export interface ValueEntry {
+  kind: EntryKind;
+  valid_from: string;
+  values: Partial<Omit<Conditions, 'effective_from'>>;
+  /** Day of the price from an earlier year that applies again without this entry. */ fallback?: string;
 }
 
 export interface Reading {
@@ -51,12 +49,13 @@ export interface Reading {
   created_at: string;
 }
 
-// All billing periods of a single meter, plus the rates per period and the
+// All billing periods of a single meter, plus the conditions per period and the
 // meter's (cumulative) readings. Used by the dashboard and detail views to
 // switch between contract years.
 export interface MeterData {
   contracts: Contract[]; // newest period first
-  ratesByContract: Record<string, Rate[]>; // rates per contract id, oldest first
+  ratesByContract: Record<string, Conditions[]>; // everything that applies, per period id, oldest first
+  entriesByContract: Record<string, ValueEntry[]>; // the stored entries behind it, oldest first
   readings: Reading[]; // ascending by date
 }
 

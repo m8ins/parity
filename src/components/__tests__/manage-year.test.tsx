@@ -5,31 +5,26 @@ import { ContractDetail } from '../contract-detail';
 import { UNDERSTANDING_AS_OF, understandingFixture } from '@/lib/understanding-fixture';
 import type { Contract } from '@/lib/types';
 
-const { rpc, refresh, push } = vi.hoisted(() => ({ rpc: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
+const { rpc, refresh, push, loadMeterData } = vi.hoisted(() => ({ loadMeterData: vi.fn(), rpc: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
+vi.mock('@/lib/contracts', async original => ({ ...await original<typeof import('@/lib/contracts')>(), loadMeterData }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh, push }) }));
 
 const fixture = understandingFixture('electricity');
 const [running, previous] = fixture.data.contracts;
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const names = () => rpc.mock.calls.map(call => call[0]);
-/** Answers like the database: each call returns the changed row. */
-function database(period: Contract) {
-  let row = period;
-  rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-    if (name === 'save_billing_period_details') row = { ...row, period_start: args.p_start as string, provider: args.p_provider as string };
-    if (name === 'set_billing_period_end') row = { ...row, period_end: args.p_end as string };
-    if (name === 'save_billing_settlement') row = { ...row, settlement_amount: args.p_amount as number, settlement_date: args.p_date as string };
-    return { data: row, error: null };
-  });
+const targets = () => rpc.mock.calls.map(([name, args]) => { expect(name).toBe('save_billing_year'); return args.p_target; });
+/** Answers like the database: the changed year. */
+function database() {
+  rpc.mockImplementation(async (_: string, { p_expected, p_target }: Record<string, object>) => ({ data: { ...p_expected, ...p_target }, error: null }));
 }
 async function open(period: Contract, contracts = [period]) {
-  database(period);
+  database();
   render(<ContractDetail initialMeter={fixture.meter} initialData={{ ...fixture.data, contracts }} initialContractId={period.id} asOf={UNDERSTANDING_AS_OF} />);
   await press('Abrechnungsjahr verwalten');
 }
-beforeEach(() => { vi.clearAllMocks(); rpc.mockReset(); window.history.pushState(null, '', `/meter/${fixture.meter.id}`); });
+beforeEach(() => { vi.clearAllMocks(); rpc.mockReset(); loadMeterData.mockResolvedValue(fixture.data); window.history.pushState(null, '', `/meter/${fixture.meter.id}`); });
 
 describe('correcting a billing year', () => {
   it('saves only what changed, then closes', async () => {
@@ -38,10 +33,7 @@ describe('correcting a billing year', () => {
     fill('Anbieter', ' Neuer Anbieter ');
     await press('Speichern');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(rpc.mock.calls).toEqual([['save_billing_period_details', {
-      p_period_id: running.id, p_start: running.period_start, p_provider: 'Neuer Anbieter',
-      p_expected: { period_start: running.period_start, period_end: running.period_end ?? null, provider: running.provider },
-    }]]);
+    expect(targets()).toEqual([{ provider: 'Neuer Anbieter' }]);
     expect(screen.getByText('Neuer Anbieter', { exact: true })).toBeVisible();
     expect(refresh).toHaveBeenCalledOnce();
   });
@@ -53,15 +45,14 @@ describe('correcting a billing year', () => {
     await open({ ...running, period_end: undefined });
     expect(screen.getByText('Noch offen')).toBeVisible();
     fill('Letzter Tag', '2026-12-31'); await press('Speichern');
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('set_billing_period_end', { p_period_id: running.id, p_expected_start: running.period_start, p_expected_end: null, p_end: '2027-01-01' }));
+    await waitFor(() => expect(targets()).toEqual([{ ends_before: '2027-01-01' }]));
   });
   it('corrects a stored bill', async () => {
     await open(previous, [running, previous]);
     expect(screen.queryByRole('link', { name: 'Neues Jahr oder neuer Anbieter' })).toBeNull();
     await userEvent.click(screen.getByRole('radio', { name: 'Nachzahlung' }));
     fill('Betrag', '1.234,567'); fill('Abgerechnet am', '2026-02-20'); await press('Speichern');
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('save_billing_settlement', expect.objectContaining({ p_amount: -1234.567, p_date: '2026-02-20', p_expected_amount: previous.settlement_amount })));
-    expect(names()).toEqual(['save_billing_settlement']);
+    await waitFor(() => expect(targets()).toEqual([{ settlement_amount: -1234.567, settlement_date: '2026-02-20' }]));
   });
   it('names what does not fit and sends nothing', async () => {
     await open(previous, [running, previous]);
@@ -72,20 +63,30 @@ describe('correcting a billing year', () => {
     expect(screen.getByText('Bitte eintragen.')).toBeVisible();
     expect(screen.getByLabelText('Letzter Tag')).toHaveFocus(); expect(rpc).not.toHaveBeenCalled();
   });
-  it('does not repeat the part that was stored before a later one was refused', async () => {
+  it('keeps everything typed after a refusal', async () => {
     await open(running);
-    const answer = rpc.getMockImplementation()!;
-    let refuse = true;
-    rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-      if (name === 'set_billing_period_end' && refuse) { refuse = false; return { data: null, error: { code: '22023' } }; }
-      return answer(name, args);
-    });
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '22023' } });
     fill('Anbieter', 'Neu'); fill('Letzter Tag', '2027-01-31'); await press('Speichern');
     expect(await screen.findByRole('alert')).toHaveTextContent('abgelehnt');
     expect(refresh).not.toHaveBeenCalled(); expect(screen.getByLabelText('Letzter Tag')).toHaveValue('2027-01-31');
     await press('Speichern');
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(names()).toEqual(['save_billing_period_details', 'set_billing_period_end', 'set_billing_period_end']);
+    expect(targets()).toEqual([{ provider: 'Neu', ends_before: '2027-02-01' }, { provider: 'Neu', ends_before: '2027-02-01' }]);
+  });
+  it('stores the yearly usage and clears it again', async () => {
+    await open({ ...running, expected_usage: 2500 });
+    const usage = screen.getByLabelText('Jahresverbrauch laut Abrechnung');
+    expect(usage).toHaveValue('2.500');
+    fill('Jahresverbrauch laut Abrechnung', '0'); await press('Speichern');
+    expect(screen.getByText('Bitte eine Zahl über 0 eingeben oder leer lassen.')).toBeVisible();
+    expect(usage).toHaveFocus(); expect(rpc).not.toHaveBeenCalled();
+    fill('Jahresverbrauch laut Abrechnung', ''); await press('Speichern');
+    await waitFor(() => expect(targets()).toEqual([{ expected_usage: null }]));
+  });
+  it('says that a running contract changes in every year', async () => {
+    const years = [{ ...running, supply_id: 's' }, { ...previous, supply_id: 's' }];
+    await open(years[0], years);
+    expect(screen.getByText('Gilt für den ganzen Vertrag, auch in anderen Jahren.')).toBeVisible();
   });
   it('repeats the same request while the answer is missing', async () => {
     await open(running);
@@ -113,7 +114,7 @@ describe('correcting a billing year', () => {
     fill('Anbieter', 'Neu'); await userEvent.dblClick(screen.getByRole('button', { name: 'Speichern' }));
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'Abrechnungsjahr' })).toBeVisible(); expect(rpc).toHaveBeenCalledOnce();
-    finish({ data: { ...running, provider: 'Neu' }, error: null });
+    finish({ data: { starts_on: running.period_start, ends_before: running.period_end, provider: 'Neu' }, error: null });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
   it('asks before unsaved input is lost, also on the way to a new year', async () => {
@@ -138,12 +139,12 @@ it('permits a condition in the future of an open period', async () => {
   expect(screen.getByText(/seit November 2025/)).toBeInTheDocument();
   await press('Preise und Abschlag');
   expect(screen.getByRole('heading', { name: 'Aktuell gültig' })).toBeInTheDocument();
-  await press('Konditionen ändern');
+  await press('Ändern');
+  await userEvent.click(screen.getByRole('radio', { name: 'Abschlag' }));
   expect(screen.getByLabelText('Gültig ab')).toHaveValue('2026-11-16');
   expect(screen.getByLabelText('Gültig ab')).not.toHaveAttribute('max');
   const input = screen.getByLabelText('Abschlag', { selector: 'input' }); await userEvent.clear(input); await userEvent.type(input, '115');
-  await press('Änderung prüfen');
-  expect(screen.getByRole('heading', { name: /Neue Konditionen ab/ })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Neue Konditionen speichern' })).toBeInTheDocument();
-  expect(screen.queryByText(/vergangenen oder abgerechneten/)).not.toBeInTheDocument();
+  rpc.mockResolvedValue({ data: period.id, error: null });
+  await press('Speichern');
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith('change_year_value', expect.objectContaining({ p_payload: expect.objectContaining({ valid_from: '2026-11-16', entry: { abschlag: 115 } }) })));
 });

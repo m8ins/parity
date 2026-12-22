@@ -28,11 +28,10 @@ async function enterBill() {
 }
 /** Answers like the database: each call returns the changed row. */
 function database(period: Contract) {
-  let row = period;
-  rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-    if (name === 'set_billing_period_end') row = { ...row, period_end: args.p_end as string };
-    if (name === 'save_billing_settlement') row = { ...row, settlement_amount: args.p_amount as number, settlement_date: args.p_date as string };
-    return { data: name === 'record_reading' ? { id: 'r1' } : name === 'continue_billing_period' ? { confirmed: true } : row, error: null };
+  let row = { starts_on: period.period_start, ends_before: period.period_end ?? null, provider: period.provider, settlement_amount: null, settlement_date: null, expected_usage: null };
+  rpc.mockImplementation(async (name: string, args: Record<string, object>) => {
+    if (name === 'save_billing_year') row = { ...row, ...args.p_target };
+    return { data: name === 'record_reading' ? { id: 'r1' } : name === 'start_billing_year' ? 'next' : row, error: null };
   });
 }
 
@@ -51,16 +50,14 @@ describe('entering the bill', () => {
     expect(screen.getByText(/35 € Unterschied zu Parity/)).toBeVisible();
     await press('Speichern und weiter');
     expect(await screen.findByRole('heading', { name: 'Neues Abrechnungsjahr' })).toHaveFocus();
-    expect(names()).toEqual(['record_reading', 'save_billing_settlement']);
+    expect(names()).toEqual(['record_reading', 'save_billing_year']);
     expect(calls('record_reading')[0].p_payload).toEqual({ meter_id: meter.id, date: '2026-11-01', value: 6690 });
-    expect(calls('save_billing_settlement')[0]).toMatchObject({ p_amount: -17, p_date: UNDERSTANDING_AS_OF });
+    expect(calls('save_billing_year')[0].p_target).toEqual({ ends_before: '2026-11-01', settlement_amount: -17, settlement_date: UNDERSTANDING_AS_OF });
     await press('117 € gleicht aus');
     expect(screen.getByLabelText('Abschlag ab November')).toHaveValue('117');
     await press('Jahr starten');
     await waitFor(() => expect(replace).toHaveBeenCalledWith(`/meter/${meter.id}`));
-    expect(calls('continue_billing_period')[0].p_payload).toMatchObject({ period_start: '2026-11-01', period_end: '2027-11-01', provider: 'Stadtwerke Beispiel', abschlag: 117, arbeitspreis: 35, grundpreis: 10, umrechnungsfaktor: 1 });
-    // The snapshot has to match what the first step stored.
-    expect(calls('continue_billing_period')[0].p_payload.expected_periods).toContainEqual(expect.objectContaining({ id: period.id, settlement_amount: -17, settlement_date: UNDERSTANDING_AS_OF }));
+    expect(calls('start_billing_year')[0].p_payload).toMatchObject({ year_id: period.id, expected_end: '2026-11-01', starts_on: '2026-11-01', ends_before: '2027-11-01', provider: 'Stadtwerke Beispiel', abschlag: 117, arbeitspreis: 35, grundpreis: 10, umrechnungsfaktor: 1 });
   });
   it('names what is missing and sends nothing', async () => {
     show('ended');
@@ -78,14 +75,13 @@ describe('entering the bill', () => {
     await press('Stimmt so'); await press('Speichern und weiter');
     await waitFor(() => expect(calls('record_reading')).toHaveLength(1));
   });
-  it('asks for the last day when it was never recorded and stores it first', async () => {
+  it('asks for the last day when it was never recorded and stores it with the result', async () => {
     database(show('ended-open').period);
     expect(screen.getByLabelText('Abgerechnet bis')).toHaveValue('2026-10-31');
     await enterBill(); await press('Speichern und weiter');
     await screen.findByRole('heading', { name: 'Neues Abrechnungsjahr' });
-    expect(names()).toEqual(['set_billing_period_end', 'record_reading', 'save_billing_settlement']);
-    expect(calls('set_billing_period_end')[0]).toMatchObject({ p_expected_end: null, p_end: '2026-11-01' });
-    expect(calls('save_billing_settlement')[0].p_expected_period.period_end).toBe('2026-11-01');
+    expect(names()).toEqual(['record_reading', 'save_billing_year']);
+    expect(calls('save_billing_year')[0]).toMatchObject({ p_expected: { ends_before: null }, p_target: { ends_before: '2026-11-01' } });
   });
   it('does not end the year when the browser cannot keep the reading request', async () => {
     database(show('ended-open').period);
@@ -124,7 +120,7 @@ describe('entering the bill', () => {
     const answer = rpc.getMockImplementation()!;
     let lost = true;
     rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-      if (name === 'save_billing_settlement' && lost) { lost = false; throw new Error('offline'); }
+      if (name === 'save_billing_year' && lost) { lost = false; throw new Error('offline'); }
       return answer(name, args);
     });
     await enterBill(); await press('Speichern und weiter');
@@ -134,7 +130,7 @@ describe('entering the bill', () => {
     await screen.findByRole('heading', { name: 'Neues Abrechnungsjahr' });
     const [first, second] = calls('record_reading');
     expect(second).toEqual(first);
-    expect(calls('save_billing_settlement')[1]).toEqual(calls('save_billing_settlement')[0]);
+    expect(calls('save_billing_year')[1]).toEqual(calls('save_billing_year')[0]);
   });
   it('does not send a saved reading again after the result was refused', async () => {
     const { period } = show('ended');
@@ -142,7 +138,7 @@ describe('entering the bill', () => {
     const answer = rpc.getMockImplementation()!;
     let refuse = true;
     rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-      if (name === 'save_billing_settlement' && refuse) { refuse = false; return { data: null, error: { code: '22023' } }; }
+      if (name === 'save_billing_year' && refuse) { refuse = false; return { data: null, error: { code: '22023' } }; }
       return answer(name, args);
     });
     await enterBill(); await press('Speichern und weiter');
@@ -150,7 +146,7 @@ describe('entering the bill', () => {
     fill('Betrag', '18'); await press('Speichern und weiter');
     await screen.findByRole('heading', { name: 'Neues Abrechnungsjahr' });
     expect(calls('record_reading')).toHaveLength(1);
-    expect(calls('save_billing_settlement')[1].p_amount).toBe(-18);
+    expect(calls('save_billing_year')[1].p_target.settlement_amount).toBe(-18);
   });
   it('leaves an open request from "Ablesen" alone', async () => {
     const { meter } = show('ended');
@@ -176,14 +172,22 @@ describe('starting the new year', () => {
     expect(screen.getByText('Bitte in Cent angeben, nicht in Euro.')).toBeVisible();
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('starts without a price that is not known yet', async () => {
+    show('ended-settled'); rpc.mockResolvedValue({ data: 'next', error: null });
+    fill('Arbeitspreis', '');
+    expect(screen.getByText('Noch keine Prognose')).toBeVisible();
+    await press('Jahr starten');
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(calls('start_billing_year')[0].p_payload).toMatchObject({ arbeitspreis: null, grundpreis: 10, abschlag: 110 });
+  });
   it('keeps the same request until it is confirmed', async () => {
     show('ended-settled');
-    rpc.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: { confirmed: true }, error: null });
+    rpc.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: 'next', error: null });
     await press('Jahr starten');
     expect(await screen.findByRole('alert')).toHaveTextContent('Noch nicht bestätigt');
     await press('Noch einmal speichern');
     await waitFor(() => expect(replace).toHaveBeenCalled());
-    expect(calls('continue_billing_period')[1]).toEqual(calls('continue_billing_period')[0]);
+    expect(calls('start_billing_year')[1]).toEqual(calls('start_billing_year')[0]);
   });
 });
 
@@ -195,8 +199,8 @@ describe('starting a year before the bill', () => {
     expect(screen.queryByText('2 von 2')).toBeNull();
     expect(screen.getByLabelText('Beginn')).toHaveValue('2026-11-01');
     await press('Jahr starten');
-    await waitFor(() => expect(names()).toEqual(['continue_billing_period']));
-    expect(calls('continue_billing_period')[0].p_payload).toMatchObject({ period_start: '2026-11-01', period_end: '2027-11-01', confirm_boundary: false });
+    await waitFor(() => expect(names()).toEqual(['start_billing_year']));
+    expect(calls('start_billing_year')[0].p_payload).toMatchObject({ starts_on: '2026-11-01', ends_before: '2027-11-01' });
   });
   it('changes the provider in the middle of a year and ends the old one', async () => {
     const { period } = early('electricity');
@@ -206,7 +210,7 @@ describe('starting a year before the bill', () => {
     expect(screen.getByLabelText('Abschlag ab Dezember')).toBeVisible();
     await press('Jahr starten');
     await waitFor(() => expect(rpc).toHaveBeenCalled());
-    expect(calls('continue_billing_period')[0].p_payload).toMatchObject({ period_start: '2026-12-01', period_end: '2027-12-01', provider: 'Neuer Anbieter', arbeitspreis: 28.5, confirm_boundary: true });
+    expect(calls('start_billing_year')[0].p_payload).toMatchObject({ starts_on: '2026-12-01', ends_before: '2027-12-01', provider: 'Neuer Anbieter', arbeitspreis: 28.5 });
   });
   it('refuses a start outside the year it ends', async () => {
     const { period } = early('electricity');

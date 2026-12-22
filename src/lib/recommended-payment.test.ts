@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { calculateProjection } from './calculations';
 import { understandingFixture } from './understanding-fixture';
-import type { Contract, Rate, Reading } from './types';
+import type { Conditions, Contract, Reading } from './types';
 
 const fixture = understandingFixture();
 const meter = fixture.meter;
 const year: Contract = { ...fixture.data.contracts[0], period_start: '2025-01-01', period_end: '2026-01-01' };
 // 10 kWh a day at 0.30 € plus 10 € a month: 3650 × 0.30 + 120 = 1215 € a year.
-const rate = (abschlag: number, effective_from = '2025-01-01'): Rate =>
+const rate = (abschlag: number, effective_from = '2025-01-01'): Conditions =>
   ({ ...fixture.data.ratesByContract['period-current'][0], effective_from, grundpreis: 10, arbeitspreis: 30, abschlag });
 const reading = (date: string): Reading =>
   ({ id: date, meter_id: meter.id, date, value: 1000 + (Date.parse(date) - Date.parse('2025-01-01')) / 86400000 * 10, created_at: '' });
-const project = (asOf: string, rates: Rate[], contract = year) =>
+const project = (asOf: string, rates: Conditions[], contract = year) =>
   calculateProjection(meter, contract, [reading('2025-01-01'), reading(asOf)], rates, asOf)!;
 
 describe('recommended monthly payment', () => {

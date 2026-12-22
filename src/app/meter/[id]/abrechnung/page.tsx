@@ -19,7 +19,7 @@ export default async function SettleYearPage({ params, searchParams }: { params:
   const { data: meter, error } = await supabase.from('meters').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   if (!meter) return <RouteState />;
-  const data = await loadMeterData(supabase, id);
+  const data = await loadMeterData(supabase, meter);
   const { period: asked, start } = await searchParams;
   const period = settlePeriod(data, asked);
   if (!period) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;

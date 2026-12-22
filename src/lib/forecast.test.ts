@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { calculateProjection, estimateWindow } from './calculations';
 import { projectWithAllReadings } from './projection-fixture';
-import type { Contract, Meter, Rate, Reading } from './types';
+import type { Conditions, Contract, Meter, Reading } from './types';
 
 const meter = (type: Meter['type']): Meter => ({ id: 'm', user_id: 'u', name: 'Test', type, created_at: '', updated_at: '' });
-const period = (period_start: string, period_end?: string): Contract => ({ id: 'c', meter_id: 'm', period_start, period_end, created_at: '', updated_at: '' });
-const rate = (props: Partial<Rate>): Rate => ({ id: 'r', contract_id: 'c', effective_from: '2020-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 100, umrechnungsfaktor: 1, created_at: '', ...props });
+const period = (period_start: string, period_end?: string): Contract => ({ id: 'c', meter_id: 'm', period_start, period_end });
+const rate = (props: Partial<Conditions>): Conditions => ({ effective_from: '2020-01-01', grundpreis: 10, arbeitspreis: 30, abschlag: 100, umrechnungsfaktor: 1, ...props });
 const reading = (date: string, value: number): Reading => ({ id: `${date}-${value}`, meter_id: 'm', date, value, created_at: '' });
 const month = (year: number, index: number) => new Date(Date.UTC(year, index, 1)).toISOString().slice(0, 10);
 /** Monthly readings from the first of a month, adding one usage value per month. */
@@ -141,5 +141,29 @@ describe('open periods', () => {
     const later = [...history, reading('2026-05-01', 9000)];
     expect(calculateProjection(meter('electricity'), open, later, [rate({})], '2026-04-10'))
       .toEqual(calculateProjection(meter('electricity'), open, history, [rate({})], '2026-04-10'));
+  });
+});
+
+describe('yearly usage from the last bill', () => {
+  const year = (expected_usage?: number): Contract => ({ ...period('2026-01-01', '2027-01-01'), expected_usage });
+  it('forecasts from a single reading', () => {
+    expect(calculateProjection(meter('electricity'), year(), [reading('2026-01-01', 1000)], [rate({})], '2026-01-05')).toBeNull();
+    const result = calculateProjection(meter('electricity'), year(3650), [reading('2026-01-01', 1000)], [rate({})], '2026-01-05')!;
+    expect(result.projectedYearlyConsumption).toBeCloseTo(3650, 6);
+    expect(result).toMatchObject({ basis: 'stated', basisStart: '2026-01-01', basisEnd: '2026-01-01' });
+  });
+  it('makes a gas forecast possible in summer and converts kWh to the meter', () => {
+    const summer = [reading('2026-06-01', 1000), reading('2026-07-15', 1030)], rates = [rate({ umrechnungsfaktor: 10 })];
+    expect(calculateProjection(meter('gas'), year(), summer, rates, '2026-07-20')!.projectedYearlyConsumption).toBeNull();
+    const usage = calculateProjection(meter('gas'), year(15000), summer, rates, '2026-07-20')!.projectedYearlyConsumption!;
+    expect(usage).toBeGreaterThan(14000); expect(usage).toBeLessThan(16000);
+    expect(calculateProjection(meter('gas'), year(15000), summer, [rate({ umrechnungsfaktor: null })], '2026-07-20')).toBeNull();
+  });
+  it('gives way to measured usage and changes nothing once a year is measured', () => {
+    const half = [reading('2026-01-01', 1000), reading('2026-07-02', 1000 + 182 * 20)];
+    const usage = calculateProjection(meter('electricity'), year(3650), half, [rate({})], '2026-07-02')!.projectedYearlyConsumption!;
+    expect(usage).toBeGreaterThan(6000); expect(usage).toBeLessThan(7300);
+    const full = [reading('2025-01-01', 1000), reading('2026-02-01', 5000)];
+    expect(calculateProjection(meter('electricity'), year(99999), full, [rate({})], '2026-02-01')).toEqual(calculateProjection(meter('electricity'), year(), full, [rate({})], '2026-02-01'));
   });
 });

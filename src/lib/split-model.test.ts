@@ -5,7 +5,7 @@ const contract = (id: string, starts_on: string, ends_before: string | null = nu
   ({ id, meter_id: 'meter', provider: id, starts_on, ends_before });
 const price = (contract_id: string, valid_from: string, arbeitspreis: number | null): ContractPrice =>
   ({ contract_id, valid_from, grundpreis: arbeitspreis === null ? null : 10, arbeitspreis });
-const year: BillingYear = { id: 'year', meter_id: 'meter', starts_on: '2026-01-01', ends_before: '2027-01-01', settlement_amount: null, settlement_date: null };
+const year: BillingYear = { id: 'year', meter_id: 'meter', starts_on: '2026-01-01', ends_before: '2027-01-01', settlement_amount: null, settlement_date: null, expected_usage: null };
 const payments = [{ year_id: 'year', valid_from: '2026-01-01', abschlag: 100 }, { year_id: 'year', valid_from: '2026-06-01', abschlag: 120 }];
 const summary = (rows: ReturnType<typeof yearConditions>) => rows.map(row => [row.effective_from, row.arbeitspreis, row.abschlag, row.umrechnungsfaktor]);
 

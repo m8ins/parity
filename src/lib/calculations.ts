@@ -15,8 +15,9 @@ export interface ProjectionResult {
   // pay it. null: too late in the period, or payments are unknown.
   paymentChange: { from: string; paidBefore: number; monthsLeft: number } | null;
   // What the days without readings are estimated from: the same dates of earlier
-  // years, or the measured annual level. null: every day is measured.
-  basis: 'earlier-years' | 'annual-level' | null;
+  // years, the measured annual level, or that level completed by the usage the last
+  // bill states. null: every day is measured.
+  basis: 'earlier-years' | 'annual-level' | 'stated' | null;
   // Readings behind the estimate, including those before the period.
   basisStart: string;
   basisEnd: string;
@@ -53,9 +54,6 @@ export function estimateWindow(contract: Contract, asOf: string): { start: strin
   while (yearsLater(contract.period_start, years + 1) <= asOf) years++;
   return { start: yearsLater(contract.period_start, years), end: yearsLater(contract.period_start, years + 1) };
 }
-export function periodEnd(contract: Contract, asOf: string): string {
-  return estimateWindow(contract, asOf).end;
-}
 const byDate = (a: Reading, b: Reading) => a.date.localeCompare(b.date);
 /** In date order; the same reading saved twice counts once. */
 const distinctReadings = (readings: Reading[]) => [...readings].sort(byDate)
@@ -68,10 +66,7 @@ export function readingsInPeriod(contract: Contract, readings: Reading[], asOf: 
 export function activeRate<T extends { effective_from: string }>(rates: T[], date: string): T | undefined {
   const applicable = rates.filter(r => r.effective_from <= date);
   const latest = applicable.reduce<string | undefined>((last, r) => !last || r.effective_from > last ? r.effective_from : last, undefined);
-  const matches = applicable.filter(r => r.effective_from === latest);
-  // Legacy duplicates have no defensible precedence. Surface missing/ambiguous
-  // conditions rather than changing costs with an incidental database ordering.
-  return matches.length === 1 ? matches[0] : undefined;
+  return applicable.find(r => r.effective_from === latest);
 }
 const knownAmount = (value: number | null | undefined): value is number => value != null && Number.isFinite(value) && value >= 0;
 function daysInYear(date: Date) {
@@ -198,8 +193,10 @@ function measuredDays(history: Reading[], weight: (time: number) => number, jump
 /** Daily usage in meter units. Measured days keep their measured total. Other days
  * repeat the same date of the previous year, or, without one, share out the
  * measured annual level by monthly weight. Current usage then scales them. A month
- * counts by its share of the year, so a gas summer barely moves the winter. */
-function usageModel(meter: Meter, history: Reading[]) {
+ * counts by its share of the year, so a gas summer barely moves the winter.
+ * `stated`: usage of a whole year according to the last bill, in meter units. It
+ * stands in for the part of the last year that is not measured. */
+function usageModel(meter: Meter, history: Reading[], stated: number | null) {
   const profile = usageProfile(meter), { shares, seasonal } = profile;
   const weight = (time: number) => dayWeight(shares, time);
   const heating = heatingShares(profile);
@@ -213,8 +210,9 @@ function usageModel(meter: Meter, history: Reading[]) {
     recentWeight += weight(day);
     if (heating[new Date(day).getUTCMonth()] > 0) heatingMeasured += weight(day);
   }
-  if (!(recentWeight > 0)) return null;
-  const annual = recentUsage / recentWeight;
+  const completed = stated !== null && recentWeight < 1;
+  if (!(recentWeight > 0) && !completed) return null;
+  const annual = completed ? recentUsage + stated * (1 - recentWeight) : recentUsage / recentWeight;
   const previous = (time: number) => {
     const date = new Date(time), year = date.getUTCFullYear(), month = date.getUTCMonth(), day = date.getUTCDate();
     for (let years = 1; years <= 5; years++) {
@@ -255,13 +253,13 @@ function usageModel(meter: Meter, history: Reading[]) {
   }
   const scale = (sums: { actual: number; expected: number }) => sums.expected > 0 ? sums.actual / sums.expected : 1;
   const yearlyScale = scale(yearly), levelScale = scale(level);
-  const levelKnown = heatingMeasured >= heatingTotal * MIN_HEATING_SHARE;
+  const levelKnown = completed || heatingMeasured >= heatingTotal * MIN_HEATING_SHARE;
   /** `uncertain`: needs the annual level, but too little heating is measured. */
-  return (time: number): { usage: number; weight: number; uncertain: boolean; source: 'measured' | 'earlier-years' | 'annual-level' } => {
+  return (time: number): { usage: number; weight: number; uncertain: boolean; source: 'measured' | 'earlier-years' | 'annual-level' | 'stated' } => {
     const known = measured.get(time), before = previous(time);
     if (known) return { usage: known.usage, weight: weight(time), uncertain: false, source: 'measured' };
     if (before) return { usage: before.usage * yearlyScale, weight: weight(time), uncertain: false, source: 'earlier-years' };
-    return { usage: annual * weight(time) * levelScale, weight: weight(time), uncertain: !levelKnown, source: 'annual-level' };
+    return { usage: annual * weight(time) * levelScale, weight: weight(time), uncertain: !levelKnown, source: completed ? 'stated' : 'annual-level' };
   };
 }
 
@@ -287,15 +285,18 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
   const start = Date.parse(period.start), end = Date.parse(period.end);
   if (!(end > start)) return null;
   const history = usableHistory(meter, readings, period.start, period.end < asOf ? period.end : asOf);
-  if (!history || history.length < 2) return null;
+  // The factor on the first day with one: the bill states kWh, the meter may count m³.
+  const factor = meter.type === 'gas' ? rates.find(rate => rate.umrechnungsfaktor)?.umrechnungsfaktor : 1;
+  const stated = contract.expected_usage && factor ? contract.expected_usage / factor : null;
+  if (!history || history.length < (stated === null ? 2 : 1)) return null;
   const lastReading = history[history.length - 1];
   if (Date.parse(lastReading.date) < start - 365 * DAY) return null;
-  const usage = usageModel(meter, history);
+  const usage = usageModel(meter, history, stated);
   if (!usage) return null;
   const samples = history.filter(r => r.date >= period.start);
   // A few uncertain days, such as a closing reading taken early, do not matter.
   let totalWeight = 0, uncertainWeight = 0;
-  const estimatedWeight = { 'earlier-years': 0, 'annual-level': 0 };
+  const estimatedWeight = { 'earlier-years': 0, 'annual-level': 0, stated: 0 };
   for (let day = start; day < end; day += DAY) {
     const { weight, uncertain, source } = usage(day);
     totalWeight += weight;
@@ -343,8 +344,9 @@ export function calculateProjection(meter: Meter, contract: Contract, readings: 
     // Rounded up, so the only buffer is less than one euro per remaining month.
     recommendedMonthlyPayment: difference !== null && difference < 0 && paymentChange ? roundUpEuro((cost - paidBefore) / monthsLeft) : null,
     paymentChange,
-    basis: !estimatedWeight['earlier-years'] && !estimatedWeight['annual-level'] ? null
-      : estimatedWeight['earlier-years'] >= estimatedWeight['annual-level'] ? 'earlier-years' : 'annual-level',
+    basis: !estimatedWeight['earlier-years'] && !estimatedWeight['annual-level'] && !estimatedWeight.stated ? null
+      : estimatedWeight['earlier-years'] >= estimatedWeight['annual-level'] + estimatedWeight.stated ? 'earlier-years'
+        : estimatedWeight.stated ? 'stated' : 'annual-level',
     basisStart: history[0].date, basisEnd: lastReading.date,
     chartData,
   };

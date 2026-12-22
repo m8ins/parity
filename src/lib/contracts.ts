@@ -1,55 +1,39 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inclusiveEnd } from "./billing-period";
 import { monthYear } from "./outcome";
-import { Contract, Meter, Rate, Reading, MeterData } from "./types";
+import { toContract } from "./billing-year";
+import { contractOn, yearConditions, yearEntries, type BillingYear, type ContractPrice, type SupplyContract, type YearGasFactor, type YearPayment } from "./split-model";
+import type { Contract, Meter, Reading, MeterData } from "./types";
 
-/**
- * Loads every billing period of a meter together with its rates and readings.
- * Works with both the browser and server Supabase clients.
- */
-export async function loadMeterData(
-  supabase: SupabaseClient,
-  meterId: string,
-): Promise<MeterData> {
-  const { data: contractsData, error: contractsError } = await supabase
-    .from("contracts")
-    .select("*")
-    .eq("meter_id", meterId)
-    .order("period_start", { ascending: false });
-  if (contractsError) throw contractsError;
+type StoredContract = SupplyContract & { contract_prices: ContractPrice[] };
+type StoredYear = BillingYear & { year_payments: YearPayment[]; year_gas_factors: YearGasFactor[] };
 
-  const contracts = (contractsData as Contract[]) || [];
-
-  const [ratesRes, readingsRes] = await Promise.all([
-    contracts.length
-      ? supabase
-          .from("rates")
-          .select("*")
-          .in(
-            "contract_id",
-            contracts.map((c) => c.id),
-          )
-          .order("effective_from", { ascending: true })
-      : Promise.resolve({ data: [], error: null }),
-    supabase
-      .from("readings")
-      .select("*")
-      .eq("meter_id", meterId)
-      .order("date", { ascending: true }),
-  ]);
-  if (ratesRes.error) throw ratesRes.error;
-  if (readingsRes.error) throw readingsRes.error;
-
-  const ratesByContract: Record<string, Rate[]> = {};
-  for (const rate of (ratesRes.data as Rate[]) || []) {
-    (ratesByContract[rate.contract_id] ??= []).push(rate);
-  }
-
+/** Joins the stored contracts and years to what the app shows, newest year first. */
+export function meterData(gas: boolean, supplies: StoredContract[], years: StoredYear[], readings: Reading[]): MeterData {
+  const sorted = [...years].sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+  const prices = supplies.flatMap(supply => supply.contract_prices);
+  const each = <T,>(join: (year: StoredYear, newest: boolean) => T) => Object.fromEntries(sorted.map((year, index) => [year.id, join(year, index === 0)]));
   return {
-    contracts,
-    ratesByContract,
-    readings: (readingsRes.data as Reading[]) || [],
+    contracts: sorted.map(year => {
+      const supply = contractOn(supplies, year.starts_on);
+      return toContract({ id: year.id, meter_id: year.meter_id, supply_id: supply?.id }, { ...year, provider: supply?.provider ?? null });
+    }),
+    ratesByContract: each((year, newest) => yearConditions(year, supplies, prices, year.year_payments, year.year_gas_factors, gas, newest)),
+    entriesByContract: each((year, newest) => yearEntries(year, supplies, prices, year.year_payments, year.year_gas_factors, newest)),
+    readings,
   };
+}
+
+/** Loads everything about a meter. Works with both the browser and server clients. */
+export async function loadMeterData(supabase: SupabaseClient, meter: Pick<Meter, 'id' | 'type'>): Promise<MeterData> {
+  const [supplies, years, readings] = await Promise.all([
+    supabase.from('supply_contracts').select('*, contract_prices(*)').eq('meter_id', meter.id),
+    supabase.from('billing_years').select('*, year_payments(*), year_gas_factors(*)').eq('meter_id', meter.id),
+    supabase.from('readings').select('*').eq('meter_id', meter.id).order('date', { ascending: true }),
+  ]);
+  const error = supplies.error ?? years.error ?? readings.error;
+  if (error) throw error;
+  return meterData(meter.type === 'gas', supplies.data as StoredContract[], years.data as StoredYear[], readings.data as Reading[]);
 }
 
 /** A billing period as its provider and months, e.g. "e.on, Oktober 2025 bis September 2026". */
@@ -74,6 +58,6 @@ export async function loadMeters(supabase: SupabaseClient): Promise<{ meters: Me
   const { data, error } = await supabase.from('meters').select('*').order('created_at', { ascending: true });
   if (error || !data) throw error ?? new Error('Keine Übersicht erhalten');
   const meters = data as Meter[];
-  const loaded = await Promise.all(meters.map(meter => loadMeterData(supabase, meter.id)));
+  const loaded = await Promise.all(meters.map(meter => loadMeterData(supabase, meter)));
   return { meters, data: Object.fromEntries(meters.map((meter, index) => [meter.id, loaded[index]])) };
 }

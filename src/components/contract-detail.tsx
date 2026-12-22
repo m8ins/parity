@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { formatPeriodLabel } from '@/lib/contracts';
-import { Meter, Reading, MeterData } from '@/lib/types';
+import { formatPeriodLabel, loadMeterData } from '@/lib/contracts';
+import { createClient } from '@/lib/supabase/client';
+import type { Contract, Meter, MeterData } from '@/lib/types';
 import { localToday, newestFirst } from '@/lib/readings';
 import { DeleteMeterDialog } from './DeleteMeterDialog';
 import { MeterOverview } from './meter-overview';
@@ -37,8 +38,9 @@ export function ContractDetail({
 
   const [meter, setMeter] = useState<Meter | null>(initialMeter);
   const renameButton = useRef<HTMLButtonElement>(null);
-  const [contracts, setContracts] = useState(initialData.contracts);
-  const [ratesByContract, setRatesByContract] = useState(initialData.ratesByContract);
+  const [data, setData] = useState(initialData);
+  const { contracts, ratesByContract, entriesByContract } = data;
+  const readings = useMemo(() => newestFirst(data.readings), [data.readings]);
   // The address decides, also when the browser returns here from another page.
   const searchParams = useSearchParams();
   const [view, setView] = useState<MeterView>(() => meterView(searchParams.get('view')));
@@ -69,8 +71,6 @@ export function ContractDetail({
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, [view]);
-  const [readings, setReadings] = useState<Reading[]>(() => newestFirst(initialData.readings));
-
   // Newest period first; default the view to it.
   const [selectedContractId, setSelectedContractId] = useState(
     initialContractId ?? contracts[0]?.id ?? '',
@@ -79,11 +79,12 @@ export function ContractDetail({
   const [source, setSource] = useState({ initialMeter, initialData, initialContractId });
   if (source.initialMeter !== initialMeter || source.initialData !== initialData || source.initialContractId !== initialContractId) {
     setSource({ initialMeter, initialData, initialContractId });
-    setMeter(initialMeter); setContracts(initialData.contracts); setRatesByContract(initialData.ratesByContract);
-    setReadings(newestFirst(initialData.readings)); setSelectedContractId(initialContractId ?? initialData.contracts[0]?.id ?? '');
+    setMeter(initialMeter); setData(initialData);
+    setSelectedContractId(initialContractId ?? initialData.contracts[0]?.id ?? '');
   }
   const contract = contracts.find((c) => c.id === selectedContractId) ?? null;
   const rates = contract ? (ratesByContract[contract.id] ?? []) : [];
+  const entries = contract ? (entriesByContract[contract.id] ?? []) : [];
 
   const [isRenaming, setIsRenaming] = useState(false);
 
@@ -106,6 +107,18 @@ export function ContractDetail({
       window.history.back();
     } else { window.history.replaceState(null, '', here('overview')); then?.(); }
   };
+
+  async function reload() {
+    try { setData(await loadMeterData(createClient(), meter!)); return true; }
+    catch { return false; }
+    // The overview and other cached pages show the same data.
+    finally { router.refresh(); }
+  }
+  function periodDone(saved?: Contract) {
+    if (saved) setData(previous => ({ ...previous, contracts: previous.contracts.map(item => item.id === saved.id ? saved : item) }));
+    // Refreshing also updates other years, such as the provider of a contract that runs on.
+    leaveDialog(() => router.refresh());
+  }
 
   if (!meter) return <RouteState />;
   if (selectedContractId && !contract) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${meter.id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;
@@ -148,13 +161,9 @@ export function ContractDetail({
       {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} returnFocus={() => menuButton.current?.focus()}
         onDeleted={() => { router.push('/'); router.refresh(); }} />}
 
-      <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} ratesByContract={ratesByContract} today={today}
-        view={view} leaveGuard={leaveGuard} onView={showView} onLeave={() => leaveDialog()}
-        onReadingDeleted={id => { setReadings(previous => previous.filter(reading => reading.id !== id)); router.refresh(); }}
-        onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }}
-        onPeriod={saved => setContracts(previous => previous.map(item => item.id === saved.id ? saved : item))}
-        // Not after each part: without a connection, refreshing would reload the page and lose what is typed.
-        onPeriodDone={() => leaveDialog(() => router.refresh())} />
+      <MeterOverview key={contract?.id} meter={meter} contract={contract} contracts={contracts} readings={readings} rates={rates} entries={entries} ratesByContract={ratesByContract} today={today}
+        view={view} leaveGuard={leaveGuard} onView={showView} onLeave={() => leaveDialog()} onReload={reload} onPeriodDone={periodDone}
+        onReadingDeleted={id => { setData(previous => ({ ...previous, readings: previous.readings.filter(reading => reading.id !== id) })); router.refresh(); }} />
     </main>
   );
 }

@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { calculateProjection } from '@/lib/calculations';
 import { yearConditions, type BillingYear, type ContractPrice, type SupplyContract, type YearGasFactor, type YearPayment } from '@/lib/split-model';
-import type { Contract, Meter, Rate, Reading } from '@/lib/types';
+import type { Conditions, Contract, Meter, Reading } from '@/lib/types';
 
 interface Export {
-  meters: Meter[]; readings: Reading[]; contracts: Contract[]; rates: Rate[];
+  meters: Meter[]; readings: Reading[]; contracts: Contract[]; rates: (Conditions & { contract_id: string })[];
   supply_contracts: SupplyContract[]; contract_prices: ContractPrice[];
   billing_years: BillingYear[]; year_payments: YearPayment[]; year_gas_factors: YearGasFactor[];
 }

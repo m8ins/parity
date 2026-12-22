@@ -50,19 +50,17 @@ This will reset your entire database and run all migrations plus the seed:
 supabase db reset
 ```
 
+The seed fills `contracts` and `rates`. `supabase/cutover/1_cutover.sql` then moves them to `supply_contracts` and `billing_years`, which the app uses. `config.toml` runs both.
+
 ### Method 2: Manual Execution
 
 If you just want to run the seed without resetting:
 
 ```bash
-psql postgresql://postgres:postgres@localhost:54322/postgres -f supabase/seed.sql
+psql postgresql://postgres:postgres@localhost:54322/postgres -f supabase/seed.sql -f supabase/cutover/1_cutover.sql
 ```
 
-Or using the Supabase CLI:
-
-```bash
-supabase db execute --file supabase/seed.sql
-```
+This works once, on a database without the cutover. Afterwards the old tables refuse changes, so use `supabase db reset` again.
 
 ## Seed Data Details
 

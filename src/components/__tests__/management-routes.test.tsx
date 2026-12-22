@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.clearAllMocks(); api.getUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
   api.maybeSingle.mockResolvedValue({ data: meter, error: null });
   api.from.mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle: api.maybeSingle }), order: api.order }) });
-  api.load.mockResolvedValue({ contracts: [], readings: [], ratesByContract: {} });
+  api.load.mockResolvedValue({ contracts: [], readings: [], ratesByContract: {}, entriesByContract: {} });
 });
 describe('Direkte Links und Abrufzustände', () => {
   it('fordert bei fehlender Sitzung Anmeldung im ursprünglichen Link an', async () => {

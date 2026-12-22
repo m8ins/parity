@@ -12,13 +12,13 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, auth: { ge
 
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const setups = () => rpc.mock.calls.filter(call => call[0] === 'setup_meter');
+const setups = () => rpc.mock.calls.filter(call => call[0] === 'create_meter');
 
 function toSummary() {
   click('Weiter');
   fill('Arbeitspreis', '34,2'); fill('Grundpreis', '12,50');
   click('Weiter');
-  fill('Beginn', shiftDate(localToday(), -200)); fill('Abschlag', '78');
+  fill('Beginn', shiftDate(localToday(), -200)); fill('Abschlag (optional)', '78');
   fill('Zählerstand zu Beginn', '22.118'); fill('Zählerstand heute', '23.880');
   click('Prognose ansehen');
 }
@@ -28,7 +28,7 @@ beforeEach(() => {
   window.history.replaceState(null, '');
   vi.stubGlobal('scrollTo', vi.fn());
   getUser.mockResolvedValue(signedIn);
-  rpc.mockImplementation(async (name: string) => ({ data: name === 'setup_meter' ? 'm1' : { id: 'r1' }, error: null }));
+  rpc.mockResolvedValue({ data: 'm1', error: null });
 });
 
 describe('MeterSetup', () => {
@@ -54,11 +54,11 @@ describe('MeterSetup', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Strom' }));
     expect(screen.getByLabelText('Name')).toHaveValue('Heizung');
   });
-  it('stays on the step and focuses the first field that is missing', async () => {
+  it('stays on the step and focuses the first field with a problem', async () => {
     render(<MeterSetup userId="u1" />);
-    click('Weiter'); click('Weiter');
+    click('Weiter'); fill('Arbeitspreis', '0,34'); click('Weiter');
     await waitFor(() => expect(screen.getByLabelText('Arbeitspreis')).toHaveFocus());
-    expect(screen.getByLabelText('Arbeitspreis')).toHaveAccessibleDescription('Bitte eintragen.');
+    expect(screen.getByLabelText('Arbeitspreis')).toHaveAccessibleDescription('Bitte in Cent angeben, nicht in Euro.');
     expect(screen.getByText('2 von 3')).toBeVisible();
   });
   it('goes back one step with the browser and keeps the input', async () => {
@@ -128,15 +128,18 @@ describe('MeterSetup', () => {
       toSummary();
       vi.setSystemTime(new Date('2026-12-22T08:00:00Z'));
       click('Speichern');
-      await waitFor(() => expect(rpc).toHaveBeenCalledWith('record_reading', expect.objectContaining({ p_payload: expect.objectContaining({ date: '2026-12-22' }) })));
+      await waitFor(() => expect(setups()[0][1].p_payload.readings.at(-1)).toEqual({ date: '2026-12-22', value: 23880 }));
     } finally { vi.useRealTimers(); }
   });
-  it('says so when only the reading from today is missing', async () => {
-    rpc.mockImplementation(async (name: string) => name === 'setup_meter' ? { data: 'm1', error: null } : { data: null, error: { code: '08006' } });
+  it('gets by with a beginning and one reading and says what is missing', async () => {
     render(<MeterSetup userId="u1" />);
-    toSummary(); click('Speichern');
-    expect(await screen.findByRole('link', { name: 'Stand eintragen' })).toHaveAttribute('href', '/ablesen?meter=m1');
-    expect(replace).not.toHaveBeenCalled();
+    click('Weiter'); click('Weiter');
+    fill('Beginn', shiftDate(localToday(), -20)); fill('Zählerstand heute', '23.880');
+    click('Prognose ansehen');
+    expect(screen.getByText('Noch eine Ablesung fehlt')).toBeVisible();
+    click('Speichern');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(setups()[0][1].p_payload).toMatchObject({ grundpreis: null, arbeitspreis: null, abschlag: null, expected_usage: null, readings: [{ value: 23880 }] });
   });
   it('asks before leaving with input, not without', () => {
     render(<MeterSetup userId="u1" />);

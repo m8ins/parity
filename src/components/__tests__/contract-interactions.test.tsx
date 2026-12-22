@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Dashboard } from '../dashboard';
 import { ContractDetail } from '../contract-detail';
-import type { Meter, Contract, Rate, MeterData } from '@/lib/types';
+import type { Meter, Contract, Conditions, MeterData } from '@/lib/types';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }),
@@ -50,7 +50,7 @@ describe('Meter Interactions', () => {
                 updated_at: '2024-01-01T00:00:00Z'
             }];
             const initialData: Record<string, MeterData> = {
-                m1: { contracts: [], ratesByContract: {}, readings: [] }
+                m1: { contracts: [], ratesByContract: {}, entriesByContract: {}, readings: [] }
             };
 
             render(
@@ -77,19 +77,14 @@ describe('Meter Interactions', () => {
             const contract: Contract = {
                 id: 'c1',
                 meter_id: 'm1',
-                period_start: '2024-01-01',
-                created_at: '2024-01-01T00:00:00Z',
-                updated_at: '2024-01-01T00:00:00Z'
+                period_start: '2024-01-01'
             };
-            const rate: Rate = {
-                id: 'r1',
-                contract_id: 'c1',
+            const rate: Conditions = {
                 effective_from: '2024-01-01',
                 grundpreis: 9.90,
                 arbeitspreis: 9.33,
                 abschlag: 109,
-                umrechnungsfaktor: 10,
-                created_at: '2024-01-01T00:00:00Z'
+                umrechnungsfaktor: 10
             };
 
             render(
@@ -97,7 +92,7 @@ describe('Meter Interactions', () => {
                     initialMeter={meter}
                     initialData={{
                         contracts: [contract],
-                        ratesByContract: { c1: [rate] },
+                        ratesByContract: { c1: [rate] }, entriesByContract: { c1: [] },
                         readings: [],
                     }}
                 />

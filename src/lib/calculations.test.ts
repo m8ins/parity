@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { projectWithAllReadings } from './projection-fixture';
-import { Meter, Contract, Reading, Rate } from './types';
+import { Conditions, Contract, Meter, Reading } from './types';
 
 describe('calculateProjection', () => {
   const createMeter = (
@@ -23,8 +23,6 @@ describe('calculateProjection', () => {
     id: 'contract-1',
     meter_id: meterId,
     period_start: '2024-01-01',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
     ...overrides,
   });
 
@@ -40,16 +38,13 @@ describe('calculateProjection', () => {
 
   const createRate = (
     energyPrice: number,
-    overrides?: Partial<Rate>,
-  ): Rate => ({
-    id: 'rate-1',
-    contract_id: 'contract-1',
+    overrides?: Partial<Conditions>,
+  ): Conditions => ({
     effective_from: '2024-01-01',
     grundpreis: 10,
     arbeitspreis: energyPrice,
     abschlag: 100,
     umrechnungsfaktor: 1,
-    created_at: '2024-01-01',
     ...overrides,
   });
 

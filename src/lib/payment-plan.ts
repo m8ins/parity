@@ -1,5 +1,5 @@
 import { activeRate, type ProjectionResult } from './calculations';
-import type { Rate } from './types';
+import type { Conditions } from './types';
 
 export interface PaymentPlan {
   /** Abschlag in effect at `asOf`. */
@@ -20,20 +20,22 @@ export interface PaymentPlan {
 
 /** What a different Abschlag would change. Null when costs or payments are unknown
  * or too little of the period is left to change it. */
-export function paymentPlan(rates: Rate[], projection: ProjectionResult | null, asOf: string): PaymentPlan | null {
+export function paymentPlan(rates: Conditions[], projection: ProjectionResult | null, asOf: string): PaymentPlan | null {
   const change = projection?.paymentChange;
   const cost = projection?.projectedYearlyCost;
   if (!change || cost == null || projection!.difference === null) return null;
   const atChange = activeRate(rates, change.from)?.abschlag;
-  if (atChange === undefined) return null;
+  if (atChange == null) return null;
   const end = projection!.chartData.at(-1)!.date.slice(0, 10);
   const current = activeRate(rates, asOf)?.abschlag ?? atChange;
   return {
     current, upcoming: atChange === current ? null : atChange, recorded: atChange, changeFrom: change.from,
     // A shortfall below half a euro already reads as even.
     recommended: Math.round(projection!.difference!) < 0 ? projection!.recommendedMonthlyPayment : null,
-    later: rates.filter(rate => rate.effective_from > change.from && rate.effective_from < end)
-      .map(rate => ({ from: rate.effective_from, abschlag: rate.abschlag })).sort((a, b) => a.from.localeCompare(b.from)),
+    // Prices change independently: only a different payment ends the entered one.
+    later: rates.filter(rate => rate.effective_from > change.from && rate.effective_from < end && rate.abschlag !== null)
+      .map(rate => ({ from: rate.effective_from, abschlag: rate.abschlag! })).sort((a, b) => a.from.localeCompare(b.from))
+      .filter((rate, index, all) => rate.abschlag !== (index ? all[index - 1].abschlag : atChange)),
     balance: amount => change.paidBefore + amount * change.monthsLeft - cost,
   };
 }

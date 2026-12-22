@@ -5,9 +5,9 @@ import { MeterSetup } from '@/components/meter-setup';
 import { ReadingList } from '@/components/reading-list';
 import { SettleYear } from '@/components/settle-year';
 import { Dashboard } from '@/components/dashboard';
-import { UNDERSTANDING_AS_OF, understandingFixture } from '@/lib/understanding-fixture';
+import { entriesFor, UNDERSTANDING_AS_OF, understandingFixture } from '@/lib/understanding-fixture';
 import { readingFixture } from '@/lib/reading-fixture';
-import type { Contract, MeterData, Rate } from '@/lib/types';
+import type { Conditions, Contract, MeterData } from '@/lib/types';
 
 // Opt-in, development-only synthetic surfaces. No alternative data/save path.
 export default async function IntegrationPreview({ searchParams }: { searchParams: Promise<{ view?: string; scenario?: string; period?: string; start?: string }> }) {
@@ -33,20 +33,19 @@ export default async function IntegrationPreview({ searchParams }: { searchParam
     const fixture = understandingFixture(scenario);
     return <><p className="parity-page text-sm">Designvorschau, synthetische Daten, Stichtag 16.11.2026</p>{view === 'cards' ? <Dashboard meters={[fixture.meter]} data={{ [fixture.meter.id]: fixture.data }} asOf="2026-11-16" /> : <ContractDetail initialMeter={fixture.meter} initialData={fixture.data} initialContractId={period} asOf="2026-11-16" />}</>;
   }
-  const created = '2026-01-01T12:00:00Z';
   const meter = readingFixture.initialMeters[0];
-  const contract: Contract = { id: '40000000-0000-4000-8000-000000000001', meter_id: meter.id, period_start: '2026-01-01', period_end: '2027-01-01', provider: 'Stadtwerke Beispiel', created_at: created, updated_at: created };
+  const contract: Contract = { id: '40000000-0000-4000-8000-000000000001', meter_id: meter.id, period_start: '2026-01-01', period_end: '2027-01-01', provider: 'Stadtwerke Beispiel' };
   const oldContract: Contract = { ...contract, id: '40000000-0000-4000-8000-000000000002', period_start: '2025-01-01', period_end: '2026-01-01', settlement_amount: -82.5, settlement_date: '2026-02-01' };
-  const rate: Rate = { id: '50000000-0000-4000-8000-000000000001', contract_id: contract.id, effective_from: '2026-01-01', grundpreis: 12.5, arbeitspreis: 32.4, abschlag: 100, umrechnungsfaktor: 1, created_at: created };
+  const rate: Conditions = { effective_from: '2026-01-01', grundpreis: 12.5, arbeitspreis: 32.4, abschlag: 100, umrechnungsfaktor: 1 };
   const data: MeterData = {
-    contracts: [contract, oldContract], ratesByContract: { [contract.id]: [rate], [oldContract.id]: [{ ...rate, contract_id: oldContract.id }] },
+    contracts: [contract, oldContract], ratesByContract: { [contract.id]: [rate], [oldContract.id]: [{ ...rate, effective_from: '2025-01-01' }] }, entriesByContract: { [contract.id]: entriesFor([rate], false) },
     readings: [{ ...readingFixture.initialData[meter.id].readings[0], id: '30000000-0000-4000-8000-000000000003', date: '2026-01-01', value: 21000 }, ...readingFixture.initialData[meter.id].readings],
   };
   const gas = readingFixture.initialMeters[1];
   const gasContract = { ...contract, id: '40000000-0000-4000-8000-000000000003', meter_id: gas.id };
-  const initialData = { ...readingFixture.initialData, [meter.id]: data, [gas.id]: { ...readingFixture.initialData[gas.id], contracts: [gasContract], ratesByContract: {} } };
+  const initialData = { ...readingFixture.initialData, [meter.id]: data, [gas.id]: { ...readingFixture.initialData[gas.id], contracts: [gasContract] } };
   return <>
     <p className="parity-page text-sm">Designvorschau · synthetische Daten · keine Persistenzabnahme</p>
-    {view === 'empty' ? <Dashboard meters={[]} data={{}} /> : view === 'login' ? <AuthScreen /> : view === 'detail' ? <ContractDetail initialMeter={meter} initialData={data} /> : view === 'gas' ? <ContractDetail initialMeter={gas} initialData={{ ...initialData[gas.id], ratesByContract: { [gasContract.id]: [{ ...rate, contract_id: gasContract.id, umrechnungsfaktor: 10 }] } }} /> : <Dashboard meters={readingFixture.initialMeters} data={initialData} />}
+    {view === 'empty' ? <Dashboard meters={[]} data={{}} /> : view === 'login' ? <AuthScreen /> : view === 'detail' ? <ContractDetail initialMeter={meter} initialData={data} /> : view === 'gas' ? <ContractDetail initialMeter={gas} initialData={{ ...initialData[gas.id], ratesByContract: { [gasContract.id]: [{ ...rate, umrechnungsfaktor: 10 }] }, entriesByContract: { [gasContract.id]: entriesFor([{ ...rate, umrechnungsfaktor: 10 }], true) } }} /> : <Dashboard meters={readingFixture.initialMeters} data={initialData} />}
   </>;
 }

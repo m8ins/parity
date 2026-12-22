@@ -7,22 +7,22 @@ import { saveYear, writeFailure, yearErrors, yearTarget, yearValues, type WriteF
 import type { LeaveGuard } from '@/lib/meter-view';
 import { failures, isNewestPeriod, startYearHref } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
-import type { Contract, Rate } from '@/lib/types';
+import type { Contract, ValueEntry } from '@/lib/types';
 import { FlowField } from './flow-field';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
 import { useUnloadGuard } from './use-unload-guard';
 
-const fields = ['start', 'lastDay', 'provider', 'amount', 'date'] as const;
+const fields = ['start', 'lastDay', 'provider', 'usage', 'amount', 'date'] as const;
 
 /** Corrects a billing year. Mounted only while the dialog is open. */
-function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDone, onLeave }: {
-  period: Contract; contracts: Contract[]; rates: Rate[]; today: string; leaveGuard: RefObject<LeaveGuard | null>;
-  /** After each write; a later one can still fail. */ onSaved: (period: Contract) => void; /** Closes the dialog and loads what is stored. */ onDone: () => void; /** Closes the dialog without saving. */ onLeave: () => void;
+function ManageYear({ period, contracts, entries, today, leaveGuard, onDone, onLeave }: {
+  period: Contract; contracts: Contract[]; entries: ValueEntry[]; today: string; leaveGuard: RefObject<LeaveGuard | null>;
+  /** Closes the dialog and loads what is stored. */ onDone: (saved?: Contract) => void; /** Closes the dialog without saving. */ onLeave: () => void;
 }) {
-  // What is stored. A save takes several writes, so it can move on although a later one failed.
-  const [stored, setStored] = useState(period);
+  // Newer data from behind the dialog must not touch what is typed.
+  const [stored] = useState(period);
   const [values, setValues] = useState(() => yearValues(period));
   const [errors, setErrors] = useState<ReturnType<typeof yearErrors>>({});
   const [failure, setFailure] = useState<WriteFailure | null>(null);
@@ -33,6 +33,8 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDo
   const heading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
+  // One contract can run over several years, so its provider changes for all of them.
+  const shared = contracts.some(other => other.id !== stored.id && other.supply_id !== undefined && other.supply_id === stored.supply_id);
   const settled = stored.settlement_amount != null;
   const target = yearTarget(stored, values), dirty = Object.keys(target).length > 0;
 
@@ -52,14 +54,13 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDo
     event.preventDefault();
     if (inFlight.current) return;
     if (!dirty) { onLeave(); return; }
-    const problems = yearErrors(stored, contracts, rates, values, today);
+    const problems = yearErrors(stored, contracts, entries, values, today);
     setErrors(problems);
     const first = fields.find(key => problems[key]);
     if (first) { document.getElementById(`year-${first}`)?.focus(); return; }
     inFlight.current = true; setBusy(true); setFailure(null);
     try {
-      await saveYear(createClient(), stored, target, part => { setStored(part); onSaved(part); });
-      onDone();
+      onDone(await saveYear(createClient(), stored, target));
     } catch (error) { setFailure(writeFailure(error)); }
     finally { inFlight.current = false; setBusy(false); }
   }
@@ -84,7 +85,8 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDo
           {field('start', 'Beginn', { type: 'date', max: '9999-12-31' })}
           {field('lastDay', 'Letzter Tag', { type: 'date', min: values.start, max: '9999-12-31', hint: values.lastDay || settled ? undefined : 'Noch offen' })}
         </div>
-        {field('provider', 'Anbieter')}
+        {field('provider', 'Anbieter', { hint: shared ? 'Gilt für den ganzen Vertrag, auch in anderen Jahren.' : undefined })}
+        {field('usage', 'Jahresverbrauch laut Abrechnung', { unit: 'kWh' })}
         {settled && <>
           <div className="setup-field">
             <span id="year-kind-label">Ergebnis laut Abrechnung</span>

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { projectWithAllReadings } from './projection-fixture';
 import { understandingFixture } from './understanding-fixture';
-import type { Contract, Rate, Reading } from './types';
+import type { Conditions, Contract, Reading } from './types';
 
 const fixture = understandingFixture();
 const meter = fixture.meter;
 const contract: Contract = { ...fixture.data.contracts[0], period_start: '2025-01-01', period_end: '2026-01-01' };
-const rate: Rate = { ...fixture.data.ratesByContract['period-current'][0], effective_from: contract.period_start };
+const rate: Conditions = { ...fixture.data.ratesByContract['period-current'][0], effective_from: contract.period_start };
 const samples = (values: [string, number][]): Reading[] => values.map(([date, value]) => ({ id: date, meter_id: meter.id, date, value, created_at: '' }));
 const year = samples([['2025-01-01', 1000], ['2026-01-01', 4650]]);
 describe('period calculations against independent arithmetic', () => {

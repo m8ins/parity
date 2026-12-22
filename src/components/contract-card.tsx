@@ -5,7 +5,7 @@ import { activeRate } from '@/lib/calculations';
 import { costSeries } from '@/lib/payment-plan';
 import { localToday } from '@/lib/readings';
 import { settleAction } from '@/lib/settle-year';
-import type { Meter, MeterData, Rate } from '@/lib/types';
+import type { Meter, MeterData, Conditions } from '@/lib/types';
 
 function when({ state, lastDay, assumed }: PeriodOutcome) {
   if (state === 'none') return null;
@@ -14,7 +14,7 @@ function when({ state, lastDay, assumed }: PeriodOutcome) {
   return `bis ${longDay(lastDay)}${assumed ? ', angenommen' : ''}`;
 }
 
-function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rates: Rate[]; today: string; action: ReturnType<typeof settleAction> }) {
+function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rates: Conditions[]; today: string; action: ReturnType<typeof settleAction> }) {
   const { state, plan, projection, hint } = outcome;
   if (state === 'none') return null;
   const forecast = projection?.difference != null && !hint ? balanceWords(projection.difference) : null;
@@ -23,7 +23,7 @@ function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rat
     <Link className="meter-card-action" href={action.href}>{action.label}</Link>
   </div>;
   const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
-  if (abschlag === undefined) return null;
+  if (abschlag == null) return null;
   const drop = plan?.recommended != null && plan.recommended <= plan.recorded ? plan.later.find(rate => rate.abschlag < plan.recorded) : undefined;
   return <div className="meter-card-foot">
     <span>Abschlag {plan?.upcoming != null ? `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}` : price(abschlag)}</span>

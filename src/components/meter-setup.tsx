@@ -2,7 +2,6 @@
 
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { ChevronLeft, Flame, Zap } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { forgetSetupDraft, initialSetupValues, loadSetupDraft, localToday, sendSetup, setupDraft, setupOutcome, setupSteps, typeName, validateSetup, type SetupDraft, type SetupErrors, type SetupField } from '@/lib/meter-setup';
@@ -18,7 +17,7 @@ import { useUnloadGuard } from './use-unload-guard';
 
 const steps = [
   { title: 'Zähler', lead: 'Was liest du ab?' },
-  { title: 'Vertrag', lead: 'Die Preise gibt dein Anbieter vor.' },
+  { title: 'Vertrag', lead: 'Was du gerade nicht weißt, kannst du später nachtragen.' },
   { title: 'Abrechnungsjahr', lead: 'Das meiste steht auf der letzten Abrechnung.' },
 ];
 const SUMMARY = steps.length;
@@ -32,14 +31,15 @@ const failures = {
 function fieldText(key: Exclude<SetupField, 'type'>, unit: string): { label: string; unit?: string; hint?: string } {
   switch (key) {
     case 'name': return { label: 'Name' };
-    case 'provider': return { label: 'Anbieter (optional)' };
+    case 'provider': return { label: 'Anbieter' };
     case 'arbeitspreis': return { label: 'Arbeitspreis', unit: 'ct/kWh' };
     case 'grundpreis': return { label: 'Grundpreis', unit: '€/Monat' };
     case 'umrechnungsfaktor': return { label: 'Umrechnung', unit: 'kWh/m³', hint: 'Meist etwa 10. Genau steht es auf der Abrechnung: Brennwert mal Zustandszahl.' };
     case 'start': return { label: 'Beginn' };
-    case 'abschlag': return { label: 'Abschlag', unit: '€/Monat' };
+    case 'abschlag': return { label: 'Abschlag (optional)', unit: '€/Monat' };
+    case 'expected_usage': return { label: 'Jahresverbrauch (optional)', unit: 'kWh', hint: 'Damit siehst du sofort eine Prognose, auch mit nur einem Stand.' };
     case 'reading_start': return { label: 'Zählerstand zu Beginn', unit };
-    case 'reading_today': return { label: 'Zählerstand heute', unit, hint: 'Mit beiden Ständen siehst du gleich eine Prognose.' };
+    case 'reading_today': return { label: 'Zählerstand heute', unit, hint: 'Einer der beiden Stände reicht.' };
   }
 }
 
@@ -52,14 +52,13 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
   const [errors, setErrors] = useState<SetupErrors>({});
   const [failure, setFailure] = useState<keyof typeof failures | null>(null);
   const [busy, setBusy] = useState(false);
-  const [savedWithoutReading, setSavedWithoutReading] = useState<string | null>(null);
   const draft = useRef<SetupDraft | null>(null);
   const inFlight = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const pending = failure === 'uncertain';
-  const locked = busy || pending || savedWithoutReading !== null;
+  const locked = busy || pending;
   const untouched = { ...initialSetupValues(), type: values.type, name: typeName[values.type] };
-  const dirty = savedWithoutReading === null && (step > 0 || (Object.keys(untouched) as SetupField[]).some(key => values[key] !== untouched[key]));
+  const dirty = step > 0 || (Object.keys(untouched) as SetupField[]).some(key => values[key] !== untouched[key]);
 
   // Session storage exists only in the browser: restore an earlier request after mounting.
   useEffect(() => {
@@ -91,7 +90,7 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     return () => window.removeEventListener('popstate', follow);
   }, [locked, today, values]);
 
-  useUnloadGuard(savedWithoutReading === null && (dirty || busy));
+  useUnloadGuard(dirty || busy);
   const focusHeading = () => requestAnimationFrame(() => { window.scrollTo(0, 0); heading.current?.focus({ preventScroll: true }); });
 
   function change(key: SetupField, value: string) {
@@ -140,9 +139,7 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     const result = await sendSetup(createClient(), userId, draft.current, pending);
     if (result.status !== 'saved') { inFlight.current = false; setBusy(false); setFailure(result.status); return; }
     // Stays busy until the overview is there: a second tap would be a second meter.
-    if (result.readingSaved) router.replace('/');
-    else { setSavedWithoutReading(result.meterId); focusHeading(); }
-    router.refresh();
+    router.replace('/'); router.refresh();
   }
 
   function field(key: Exclude<SetupField, 'type'>) {
@@ -150,15 +147,6 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
     return <FlowField key={key} id={`setup-${key}`} label={label} unit={unit} hint={hint} error={errors[key]} value={values[key]}
       {...(key === 'start' && { type: 'date', max: today })} onChange={event => change(key, event.target.value)} />;
   }
-
-  if (savedWithoutReading !== null) return <main className="parity-page flow-page">
-    <div className="setup-body">
-      <div><h1 ref={heading} tabIndex={-1}>{values.name} ist angelegt</h1>
-        <p className="setup-hint">Nur der Stand von heute ist noch nicht gespeichert. Trag ihn unter „Ablesen“ ein.</p></div>
-      <Button asChild><Link href={`/ablesen?meter=${savedWithoutReading}`}>Stand eintragen</Link></Button>
-      <Link href="/" className="text-action text-action-quiet">Zur Übersicht</Link>
-    </div>
-  </main>;
 
   const outcome = step === SUMMARY ? setupOutcome(values, today) : null;
   return <main className="parity-page flow-page" data-steps>
@@ -188,7 +176,7 @@ export function MeterSetup({ userId, isPreview = false }: { userId: string; isPr
         {setupSteps(values, today).slice(1).flat().map(key => {
           const { label, unit } = fieldText(key as Exclude<SetupField, 'type'>, readingUnit(values.type)), value = values[key].trim();
           if (!value) return null;
-          return <div key={key}><dt>{key === 'provider' ? 'Anbieter' : key === 'reading_today' && pending ? `Zählerstand am ${longDay(today)}` : label}</dt>
+          return <div key={key}><dt>{key === 'reading_today' && pending ? `Zählerstand am ${longDay(today)}` : label.replace(' (optional)', '')}</dt>
             <dd>{key === 'start' ? longDay(value) : unit ? `${value} ${unit}` : value}</dd></div>;
         })}
       </dl>}
