@@ -17,7 +17,7 @@ const headings: Record<Step, string> = {
 };
 const rejections = {
   request: 'Der Code konnte nicht angefordert werden. Prüf die E-Mail-Adresse und versuch es noch einmal.',
-  code: 'Der Code stimmt nicht. Prüf ihn oder fordere einen neuen an.',
+  code: 'Der Code konnte nicht geprüft werden. Versuch es noch einmal.',
   password: 'Anmeldung nicht möglich. Prüf E-Mail-Adresse und Passwort und versuch es noch einmal.',
 };
 
@@ -67,7 +67,9 @@ export function AuthScreen({ notice }: { notice?: string }) {
       if (authError) {
         setError(authError.code === 'over_email_send_rate_limit' || authError.status === 429
           ? 'Zu viele Versuche. Warte einen Moment und versuch es noch einmal.'
-          : rejections[kind]);
+          : authError.code === 'otp_expired'
+            ? 'Der Code stimmt nicht oder ist abgelaufen. Prüf ihn oder fordere einen neuen an.'
+            : rejections[kind]);
       } else if (kind === 'request') {
         if (step === 'code') setMessage('Neuer Code ist unterwegs.');
         setOtp('');

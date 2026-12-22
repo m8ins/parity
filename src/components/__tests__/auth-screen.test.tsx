@@ -65,6 +65,14 @@ describe('Bestehende Anmeldewege', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Keine Verbindung');
     expect(screen.getByLabelText('Code aus der E-Mail')).toHaveValue('123456');
   });
+  it('gibt bei einem Serverfehler nicht dem Code die Schuld', async () => {
+    const user = userEvent.setup(); render(<AuthScreen />);
+    await requestCode(user);
+    auth.verifyOtp.mockResolvedValue({ error: { code: 'unexpected_failure', status: 500 } });
+    await user.type(await screen.findByLabelText('Code aus der E-Mail'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Anmelden' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('konnte nicht geprüft werden');
+  });
   it('fordert nach einem falschen Code direkt einen neuen an', async () => {
     const user = userEvent.setup(); render(<AuthScreen />);
     await requestCode(user);
