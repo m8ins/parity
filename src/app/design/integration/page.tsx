@@ -3,8 +3,9 @@ import { AuthScreen } from '@/components/auth-screen';
 import { ContractDetail } from '@/components/contract-detail';
 import { MeterSetup } from '@/components/meter-setup';
 import { ReadingList } from '@/components/reading-list';
+import { SettleYear } from '@/components/settle-year';
 import { Dashboard } from '@/components/dashboard';
-import { understandingFixture } from '@/lib/understanding-fixture';
+import { UNDERSTANDING_AS_OF, understandingFixture } from '@/lib/understanding-fixture';
 import { readingFixture } from '@/lib/reading-fixture';
 import type { Contract, MeterData, Rate } from '@/lib/types';
 
@@ -13,6 +14,10 @@ export default async function IntegrationPreview({ searchParams }: { searchParam
   if (process.env.NODE_ENV !== 'development' || process.env.PARITY_DESIGN_PREVIEW !== '1') notFound();
   const { view, scenario, period } = await searchParams;
   if (view === 'setup') return <MeterSetup userId={readingFixture.user.id} isPreview />;
+  if (view === 'settle') {
+    const { meter, data } = understandingFixture(scenario ?? 'ended');
+    return <SettleYear userId={readingFixture.user.id} meter={meter} data={data} period={data.contracts[0]} asOf={UNDERSTANDING_AS_OF} isPreview />;
+  }
   // Two or more meters at once, in the states an ordinary household shows.
   if (view === 'overview' || view === 'ablesen') {
     const names = (scenario ?? 'electricity,gas').split(',');

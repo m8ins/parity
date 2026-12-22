@@ -206,6 +206,7 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .meter-card-foot { flex-wrap: wrap; margin: auto calc(-1 * var(--sys-inset-surface)) 0; padding: var(--sys-gap-group) var(--sys-inset-surface); border-top: var(--sys-border-width) solid var(--sys-color-border-default); font-variant-numeric: var(--sys-numeric-variant); }
 .meter-card-foot > :last-child { color: var(--sys-color-content-secondary); }
 .meter-card-foot > .meter-card-advice { color: var(--sys-color-content-primary); }
+.meter-card-foot > .meter-card-action { position: relative; margin-block: calc(-1 * var(--sys-gap-group)); padding-block: var(--sys-gap-group); color: var(--sys-color-content-primary); text-decoration: underline; text-underline-offset: .25em; }
 .meter-card-chart { display: none; padding-block: var(--sys-gap-section) var(--sys-gap-inline); }
 @media (min-width: 800px) {
   .meter-card-chart { display: block; }

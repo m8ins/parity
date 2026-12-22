@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, type RefObject } from 'react';
 import { Balance, BalanceChart } from './balance-chart';
 import { RatesDialog } from './history-lists';
@@ -14,6 +15,7 @@ import { addOneYear } from '@/lib/contracts';
 import { formatDate } from '@/lib/date-utils';
 import { costSeries } from '@/lib/payment-plan';
 import { formatReading, readingUnit } from '@/lib/readings';
+import { openYearElapsed, settleAddress, settleStep } from '@/lib/settle-year';
 import type { LeaveGuard, MeterView } from '@/lib/meter-view';
 import type { Contract, Meter, Rate, Reading } from '@/lib/types';
 
@@ -51,6 +53,9 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
   const months = useMemo(() => monthlyUsage(meter, contracts, ratesByContract, readings, today), [meter, contracts, ratesByContract, readings, today]);
   const annual = projection?.projectedYearlyConsumption ?? null;
   const latest = readings.slice(0, 3);
+  const step = contract && settleStep(contract, contracts, today);
+  const settle = step && { href: settleAddress(meter.id, contract.id), label: step === 'next' ? 'Neues Jahr starten' : 'Abrechnung eintragen' };
+  const openEnd = !contract?.period_end;
   const settled = contracts.filter(item => item.settlement_amount != null).slice(0, 3);
   const when = !contract ? '' : state === 'settled' ? `abgerechnet${contract.settlement_date ? ` am ${formatDate(contract.settlement_date, 'de-DE')}` : ''}`
     : trying ? `mit ${price(amount)} ab ${longDay(plan.changeFrom)}`
@@ -78,7 +83,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
             {hint?.next && <p className="meter-hint">{hint.next}</p>}
           </>}
         </div>
-        {state === 'finished' && <div><Button variant="outline" onClick={() => onView('manage')}>Abrechnung eintragen</Button></div>}
+        {settle && !openEnd && <div><Button variant="outline" asChild><Link href={settle.href}>{settle.label}</Link></Button></div>}
         {(annual !== null || months.length > 0) && <div>
           {series && <BalanceChart series={series} covered={projection!.projectedYearlyCost! + balance!} />}
           <div className="meter-usage">
@@ -104,6 +109,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
           const { amount: sum, word } = balanceWords(item.settlement_amount!);
           return <div key={item.id}><dt>{settledYear(item)}</dt><dd>{sum} {word}</dd></div>;
         })}</dl> : <p>Noch keine</p>}
+        {settle && openEnd && openYearElapsed(contract!, today) && <Link className="text-action" href={settle.href}>{settle.label}</Link>}
         <button type="button" className="text-action" onClick={() => onView('manage')}>Abrechnungsjahr verwalten</button>
       </section>
       <section aria-label="Vertrag"><h2 className="section-title">Vertrag</h2>

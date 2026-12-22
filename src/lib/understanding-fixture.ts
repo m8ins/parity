@@ -20,6 +20,17 @@ export function understandingFixture(scenario = 'electricity'): { meter: Meter; 
     readings = [reading('2026-10-31', 16824), reading('2026-11-05', 16853), reading('2026-11-10', 16885), reading('2026-11-15', 16918)];
     rates = [rate(period)];
   }
+  // The year is over: bill to enter, bill entered, or no end recorded at all.
+  if (scenario.includes('ended')) {
+    period.period_start = '2025-11-01'; period.period_end = scenario.endsWith('-open') ? undefined : '2026-11-01';
+    previous.period_start = '2024-11-01'; previous.period_end = '2025-11-01'; previous.settlement_date = '2025-12-04';
+    readings = gas ? [reading('2025-11-01', 830), reading('2026-04-01', 1440), reading('2026-10-01', 1690)] : [reading('2025-11-01', 3040), reading('2026-04-01', 4550), reading('2026-10-01', 6380)];
+    if (scenario.endsWith('-settled')) {
+      period.settlement_amount = -17; period.settlement_date = '2026-11-14';
+      readings.push(reading('2026-11-01', gas ? 1775 : 6690));
+    }
+    rates = [rate(period), rate(period, { id: 'changed', effective_from: '2026-04-01', arbeitspreis: gas ? 12 : 35, abschlag: gas ? 140 : 110 })];
+  }
   if (scenario === 'none') readings = [];
   if (scenario === 'one') readings = [reading('2026-01-01', 3650)];
   if (scenario === 'missing') rates = [];
