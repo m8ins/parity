@@ -19,6 +19,11 @@ describe('yearConditions', () => {
       [price('old', '2024-01-01', 99), price('a', '2026-01-01', 30), price('a', '2027-01-01', 40)], payments.slice(0, 1), [], false);
     expect(summary(rows)).toEqual([['2026-01-01', 30, 100, 1]]);
   });
+  it('does not carry a price past the end of its contract', () => {
+    const rows = yearConditions(year, [contract('old', '2025-01-01', '2026-03-01'), contract('new', '2026-04-01')],
+      [price('old', '2025-01-01', 30), price('new', '2026-05-01', 28)], payments.slice(0, 1), [], false);
+    expect(rows.map(row => [row.effective_from, row.arbeitspreis])).toEqual([['2026-01-01', 30], ['2026-03-01', null], ['2026-04-01', null], ['2026-05-01', 28]]);
+  });
   it('keeps unknown prices, payments and gas factors unknown', () => {
     const rows = yearConditions(year, [contract('a', '2025-01-01')], [price('a', '2025-01-01', 30), price('a', '2026-01-01', null), price('a', '2026-02-01', 32)],
       [], [{ year_id: 'year', valid_from: '2026-02-01', umrechnungsfaktor: 10.4 }], true);

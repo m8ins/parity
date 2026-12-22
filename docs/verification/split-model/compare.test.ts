@@ -28,9 +28,8 @@ describe.skipIf(!file)('forecasts before and after the split', () => {
     const year = rows('billing_years').find(row => row.id === period.id)!;
     const readings = rows('readings').filter(row => row.meter_id === meter.id);
     const before = rows('rates').filter(row => row.contract_id === period.id);
-    // The calculation already treats a missing amount as unknown.
     const after = yearConditions(year, rows('supply_contracts'), rows('contract_prices'), rows('year_payments'),
-      rows('year_gas_factors'), meter.type === 'gas') as Rate[];
+      rows('year_gas_factors'), meter.type === 'gas');
     const split: Contract = { ...period, period_start: year.starts_on, period_end: year.ends_before ?? undefined };
     expect([year.settlement_amount, year.settlement_date]).toEqual([period.settlement_amount, period.settlement_date]);
     const last = Math.max(Date.now(), ...readings.map(row => Date.parse(row.date)));
