@@ -25,22 +25,24 @@ export function readingChecker(meter: Meter, data: MeterData) {
   };
 }
 
+export const noCheck: ReadingCheck = { value: null, problem: null, usage: null, forecast: null };
+
 export function checkReading(meter: Meter, data: MeterData, date: string, input: string): ReadingCheck {
-  const none = { value: null, problem: null, usage: null, forecast: null };
-  if (!input.trim()) return none;
+  if (!input.trim()) return noCheck;
   const parsed = readingSchema.shape.value.safeParse(input);
-  if (!parsed.success) return { ...none, problem: { kind: 'error', text: 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' } };
+  if (!parsed.success) return { ...noCheck, problem: { kind: 'error', text: 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' } };
   const value = parsed.data, unit = readingUnit(meter.type);
   const sorted = [...data.readings].sort((a, b) => a.date.localeCompare(b.date));
-  const problem = (kind: 'error' | 'confirm', text: string): ReadingCheck => ({ ...none, value, problem: { kind, text } });
+  const problem = (kind: 'error' | 'confirm', text: string): ReadingCheck => ({ ...noCheck, value, problem: { kind, text } });
   if (sorted.some(reading => reading.date === date)) return problem('error', 'Für diesen Tag gibt es schon einen Stand.');
   const before = sorted.filter(reading => reading.date < date).at(-1), after = sorted.find(reading => reading.date > date);
   if (before && value < before.value) return problem('error', 'Kleiner als der letzte Stand. Zahlendreher?');
   if (after && value > after.value) return problem('error', 'Größer als ein späterer Stand. Zahlendreher?');
-  if (!before) return { ...none, value };
+  if (!before) return { ...noCheck, value };
 
   const used = value - before.value;
-  const contract = data.contracts[0] ?? null, rates = contract ? data.ratesByContract[contract.id] ?? [] : [];
+  // The year the usage falls into. Its closing reading is taken on the day after.
+  const contract = data.contracts.find(({ period_start, period_end }) => date > period_start && (!period_end || date <= period_end)) ?? null, rates = contract ? data.ratesByContract[contract.id] ?? [] : [];
   const factor = meter.type === 'gas' ? activeRate(rates, date)?.umrechnungsfaktor : 1;
   const kwh = contract && expectedUsage(calculateProjection(meter, contract, data.readings, rates, date), before.date, date);
   const expected = kwh && factor ? kwh / factor : null;

@@ -42,7 +42,7 @@ export function PeriodUnderstanding({ meter, contract, readings, rates, asOf }: 
     <p className="text-sm text-muted-foreground">Aus Ablesungen: Verbrauch seit {date(first.date)}. Davor unbekannt; die Hochrechnung gilt ab Zeitraumstart.</p>;
   return <section className="understand" aria-label="Verbrauch und Kosten verstehen">
       {hasSettlement ? <div className={resultClass}>
-      <h2 className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : `${money(Math.abs(settlement))} ${balanceWords(settlement).word}`}</h2>
+      <h2 className="understand-outcome numeric">{settlement === 0 ? 'Abrechnung ausgeglichen' : `${money(Math.abs(settlement))} ${settlement < 0 ? 'Nachzahlung' : 'Erstattung'}`}</h2>
       <p className="text-sm text-muted-foreground">Erfasste Schlussabrechnung{contract.settlement_date ? ` · ${date(contract.settlement_date)}` : ''}</p>
     </div> : difference != null ? <div className={resultClass}>
       <h2 className="understand-outcome numeric">{`Voraussichtlich ${forecast(difference)}`}</h2>

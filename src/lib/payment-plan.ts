@@ -38,16 +38,15 @@ export function paymentPlan(rates: Rate[], projection: ProjectionResult | null, 
   };
 }
 
-export interface BalancePoint { date: string; cost: number; paid: number; measured: boolean }
+export interface CostPoint { date: string; cost: number; measured: boolean }
 
-/** Cumulated costs and payments for the chart, optionally with another Abschlag. */
-export function balanceSeries(projection: ProjectionResult, trial?: number): BalancePoint[] | null {
-  if (projection.projectedYearlyCost === null || projection.currentYearlyPayment === null) return null;
-  const change = projection.paymentChange;
-  return projection.chartData.map(({ date, cost, paid, monthsToPay }) => ({
-    date: date.slice(0, 10), cost, measured: date.slice(0, 10) <= projection.basisEnd,
-    paid: trial !== undefined && change && monthsToPay > 0 ? change.paidBefore + trial * monthsToPay : paid,
-  }));
+/** Cumulated costs for the chart. Only the time between readings counts as measured. */
+export function costSeries({ projectedYearlyCost, chartData, basisStart, basisEnd }: ProjectionResult): CostPoint[] | null {
+  if (projectedYearlyCost === null) return null;
+  return chartData.map(({ date, cost }) => {
+    const day = date.slice(0, 10);
+    return { date: day, cost, measured: day >= basisStart && day <= basisEnd };
+  });
 }
 
 /** Usage the forecast expects between two dates in kWh, or null outside the forecast. */

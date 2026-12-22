@@ -129,7 +129,8 @@ export function ReadingDialog({
       return;
     }
     if (outcome.status === 'storage') {
-      request.current = null;
+      // An unconfirmed request keeps its id: a new one could record the reading twice.
+      if (!uncertain) request.current = null;
       setErrors({ save: 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher. Es wurde nichts gesendet.' });
       return;
     }

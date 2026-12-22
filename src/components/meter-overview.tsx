@@ -7,7 +7,7 @@ import { Button } from './ui/button';
 import { balanceWords, longDay, periodOutcome, price } from '@/lib/outcome';
 import { activeRate } from '@/lib/calculations';
 import { formatDate } from '@/lib/date-utils';
-import { balanceSeries } from '@/lib/payment-plan';
+import { costSeries } from '@/lib/payment-plan';
 import { formatReading, readingUnit } from '@/lib/readings';
 import type { MeterView } from '@/lib/meter-view';
 import type { Contract, Meter, Rate, Reading } from '@/lib/types';
@@ -31,7 +31,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, tod
   const balance = trying ? plan.balance(amount) : outcome.balance;
   // A settled year shows the real result; an estimate beside it would contradict it.
   const series = contract && projection && !hint && state !== 'settled'
-    ? balanceSeries(projection, trying ? amount : undefined) : null;
+    ? costSeries(projection) : null;
   const rate = contract ? activeRate(rates, today < contract.period_start ? contract.period_start : today > lastDay ? lastDay : today) : undefined;
   const unit = readingUnit(meter.type);
   const latest = readings.slice(0, 3);
@@ -57,7 +57,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, tod
         </div>
         {state === 'finished' && <div><Button variant="outline" onClick={() => onView('manage')}>Abrechnung eintragen</Button></div>}
         {projection && <div>
-          {series && <BalanceChart series={series} />}
+          {series && <BalanceChart series={series} covered={projection.projectedYearlyCost! + balance!} />}
           <button type="button" className="text-action text-action-quiet" onClick={() => onView('understand')}>Verbrauch und Berechnung</button>
         </div>}
       </div>

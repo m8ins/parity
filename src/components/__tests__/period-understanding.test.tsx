@@ -78,7 +78,7 @@ describe('Verstehen', () => {
   });
   it('explains zero or one reading without inventing zero consumption', () => {
     const empty = show('none');
-    expect(screen.getByText(/^Noch keine Ablesung im Abrechnungsjahr\. Nach zwei Ablesungen/)).toBeInTheDocument();
+    expect(screen.getByText(/^Noch keine Ablesung\. Nach zwei Ablesungen/)).toBeInTheDocument();
     expect(screen.queryByText('0 kWh')).not.toBeInTheDocument();
     empty.unmount();
     show('one');

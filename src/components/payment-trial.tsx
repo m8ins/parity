@@ -46,8 +46,10 @@ export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, o
     draft.current ??= abschlagDraft(contract, rates, amount, plan.changeFrom, meter.type === 'gas');
     const result = await sendConditionDraft(createClient(), conditionStorageKey(meter.user_id, contract.id), draft.current);
     inFlight.current = false; setBusy(false);
-    if (result.status !== 'uncertain') draft.current = null;
-    if (result.status !== 'saved') { setProblem(result.status); return; }
+    // An unconfirmed request keeps its id until its outcome is known.
+    const open = result.status === 'uncertain' || (uncertain && result.status !== 'saved' && result.status !== 'rejected');
+    if (!open) draft.current = null;
+    if (result.status !== 'saved') { setProblem(open ? 'uncertain' : result.status); return; }
     setAsking(false); setSaved(`${price(amount)} ab ${longDay(plan.changeFrom)} eingetragen.`);
     onAmount(null); onRates(result.rates);
   }

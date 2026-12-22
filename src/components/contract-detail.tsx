@@ -218,7 +218,7 @@ export function ContractDetail({
       {view === 'manage' && <div>
           <div className="detail-toolbar">
         {contract && <BillingContinuation meter={meter} period={contract} contracts={contracts} rates={rates}
-          onSelect={id => { setSelectedContractId(id); setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
+          onSelect={id => { setSelectedContractId(id); viewChanged.current = true; setView('overview'); router.replace(address('overview', id), { scroll: false }); }}
           onReload={data => { setContracts(data.contracts); setRatesByContract(data.ratesByContract); }}
           onSaved={result => {
             setContracts(previous => [result.contract, ...previous.filter(item => item.id !== result.contract.id).map(item => item.id === result.previous.id ? result.previous : item)]);

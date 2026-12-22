@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
+import { ChevronDown } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -13,11 +14,14 @@ function AccordionItem({ className, ...props }: React.ComponentProps<typeof Acco
   return <AccordionPrimitive.Item data-slot="accordion-item" className={cn('parity-accordion-item', className)} {...props} />;
 }
 
-function AccordionTrigger({ className, ...props }: React.ComponentProps<typeof AccordionPrimitive.Trigger>) {
+function AccordionTrigger({ className, children, ...props }: React.ComponentProps<typeof AccordionPrimitive.Trigger>) {
   return (
     <AccordionPrimitive.Header asChild>
       <h2 className="parity-accordion-header">
-        <AccordionPrimitive.Trigger data-slot="accordion-trigger" className={cn('parity-accordion-trigger', className)} {...props} />
+        <AccordionPrimitive.Trigger data-slot="accordion-trigger" className={cn('parity-accordion-trigger', className)} {...props}>
+          {children}
+          <ChevronDown aria-hidden="true" />
+        </AccordionPrimitive.Trigger>
       </h2>
     </AccordionPrimitive.Header>
   );

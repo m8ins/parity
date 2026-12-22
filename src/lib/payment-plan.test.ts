@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateProjection } from './calculations';
-import { balanceSeries, expectedUsage, paymentPlan } from './payment-plan';
+import { costSeries, expectedUsage, paymentPlan } from './payment-plan';
 import { checkReading } from './reading-check';
 import { understandingFixture } from './understanding-fixture';
 
@@ -16,12 +16,13 @@ describe('payment plan', () => {
     expect(plan.balance(plan.recommended!)).toBeGreaterThanOrEqual(0);
     expect(plan.balance(plan.recommended! - 1)).toBeLessThan(0);
   });
-  it('ends the chart on the projected totals, also while trying another amount', () => {
-    const last = balanceSeries(projection)!.at(-1)!;
-    expect(last.paid - last.cost).toBeCloseTo(projection.difference!, 6);
-    const plan = paymentPlan(rates, projection, asOf)!;
-    const tried = balanceSeries(projection, 200)!.at(-1)!;
-    expect(tried.paid - tried.cost).toBeCloseTo(plan.balance(200), 6);
+  it('ends the cost curve on the projected total and marks only the time between readings as measured', () => {
+    const series = costSeries(projection)!;
+    expect(series.at(-1)!.cost).toBeCloseTo(projection.projectedYearlyCost!, 6);
+    expect(series.find(point => point.date === '2026-11-01')!.measured).toBe(true);
+    expect(series.at(-1)!.measured).toBe(false);
+    const late = calculateProjection(meter, contract, data.readings.slice(2), rates, asOf)!;
+    expect(costSeries(late)!.find(point => point.date === '2026-02-01')!.measured).toBe(false);
   });
   it('expects nothing outside the forecast', () => {
     expect(expectedUsage(projection, '2026-04-01', '2026-11-01')).toBeCloseTo(2140, 0);
@@ -36,6 +37,11 @@ describe('reading check', () => {
   });
   it.each([['6.680', 'error'], ['9.000', 'confirm'], ['abc', 'error']])('questions %s', (value, kind) => {
     expect(check(value).problem?.kind).toBe(kind);
+  });
+  it('measures a reading against the year it belongs to', () => {
+    const next = { ...contract, id: 'next', period_start: '2027-01-01', period_end: '2028-01-01' };
+    const later = { ...data, contracts: [next, ...data.contracts], ratesByContract: { ...data.ratesByContract, next: rates } };
+    expect(checkReading(meter, later, '2026-12-20', '60.000').problem?.kind).toBe('confirm');
   });
   it('respects later readings and an existing reading on the same day', () => {
     expect(check('6.700', '2026-10-01').problem?.text).toMatch(/späterer Stand|späteren Stand/);

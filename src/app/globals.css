@@ -272,6 +272,9 @@ html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--
 .text-action:focus-visible { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 .balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sys-gap-inline); }
 .balance-amount { font: var(--sys-font-figure); letter-spacing: var(--sys-tracking-figure); font-variant-numeric: var(--sys-numeric-variant); }
+/* The word beside it stays black, so colour never carries the meaning alone. */
+.balance-amount[data-word=Nachzahlung] { color: var(--sys-color-content-negative); }
+.balance-amount[data-word=Erstattung] { color: var(--sys-color-content-positive); }
 
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(23.75rem, 100%), 1fr)); gap: var(--ref-space-s-m); }
 .meter-grid > .meter-card:only-child { max-width: 38rem; }
@@ -310,22 +313,22 @@ html[data-keyboard=true] .understand-chart-scroll:focus-within { outline: var(--
 .balance-chart-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .balance-chart-plot [data-line] { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke: var(--sys-color-chart-actual); stroke-width: 2; }
 .balance-chart-plot [data-line=base] { stroke: var(--sys-color-border-default); stroke-width: 1; }
-.balance-chart-plot [data-line=paid] { stroke: var(--sys-color-chart-payments); stroke-width: 1.5; }
+.balance-chart-plot [data-line=covered] { stroke: var(--sys-color-chart-payments); stroke-width: 1; stroke-dasharray: 6 4; }
 .balance-chart-plot [data-line=forecast] { stroke-dasharray: 2 5; stroke-linecap: round; }
 .balance-chart-plot [data-line=gap] { stroke-width: 4; }
 .balance-chart-plot [data-line=cursor] { stroke: var(--sys-color-border-default-hover); stroke-width: 1; }
 .balance-chart-plot .due { stroke: var(--sys-color-content-negative); }
 .balance-chart-plot .refund { stroke: var(--sys-color-content-positive); }
 .balance-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--sys-color-chart-actual); box-shadow: 0 0 0 2px var(--chart-surface, var(--sys-color-background-default)); }
+.meter-card :is(.balance-chart, .balance-axis) { pointer-events: none; }
 .meter-card .balance-chart { --chart-surface: var(--sys-color-background-surface-1); }
-.balance-chart-ends { position: relative; width: 5.6em; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); }
-.balance-chart-ends span { position: absolute; white-space: nowrap; }
-.balance-chart-ends span + span { color: var(--sys-color-content-secondary); }
+.balance-chart-covered { position: absolute; left: 0; padding-block: var(--sys-gap-tight); white-space: nowrap; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); color: var(--sys-color-content-secondary); }
+.balance-chart-end { position: relative; width: 6.6em; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); }
+.balance-chart-end span { position: absolute; white-space: nowrap; transform: translateY(-50%); }
 .balance-chart-months { position: relative; height: 1.3em; margin-top: var(--sys-gap-inline); font: var(--sys-font-meta); color: var(--sys-color-content-secondary); }
 .balance-chart-months span { position: absolute; }
 .balance-chart-tip { position: absolute; top: 0; z-index: 1; pointer-events: none; padding: var(--sys-gap-inline) var(--sys-gap-group); white-space: nowrap; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-control); box-shadow: var(--sys-shadow-popover); }
 .balance-chart-tip span { display: flex; justify-content: space-between; gap: var(--sys-gap-item); }
-.balance-chart-tip span:last-child { color: var(--sys-color-content-secondary); }
 
 .back-link { display: inline-flex; align-items: center; gap: var(--sys-gap-tight); min-height: var(--sys-size-target-min); margin-inline-start: -.25rem; color: var(--sys-color-content-secondary); cursor: pointer; border-radius: var(--sys-radius-control); text-align: start; }
 .back-link:hover { color: var(--sys-color-content-primary); }

@@ -119,12 +119,14 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     if (inFlight.current) return;
     if (!storageReadable) { setError('Der Wiederholschutz konnte nicht gelesen werden. Es wurde nichts gesendet. Prüfe den Sitzungsspeicher und öffne die Bearbeitung erneut.'); return; }
     const draft = request.current ?? { requestId: crypto.randomUUID(), payload: conditionPayload(contract, snapshot, operation, date, values, isGas, target?.id), values };
+    const repeat = uncertain;
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
     const result = await sendConditionDraft(createClient(), storageKey, draft);
     inFlight.current = false; setBusy(false);
     if (result.status === 'saved') { onChange(result.rates); setUncertain(false); setStep('success'); setRevisions([]); return; }
     if (result.status === 'uncertain') { setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag sicher.'); return; }
-    request.current = null; setUncertain(false);
+    // An unconfirmed request keeps its id until its outcome is known.
+    if (result.status === 'rejected' || !repeat) { request.current = null; setUncertain(false); }
     if (result.status !== 'rejected') {
       setError(result.status === 'storage' ? 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher und versuche es erneut. Es wurde nichts gesendet.'
         : 'Eine frühere Änderung ist noch nicht bestätigt. Schließe die Bearbeitung und öffne sie erneut, um sie zu prüfen. Es wurde nichts gesendet.');
