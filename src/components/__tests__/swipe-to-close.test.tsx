@@ -3,16 +3,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 
 const onOpenChange = vi.fn();
-let phone = true;
 beforeEach(() => {
-  phone = true; onOpenChange.mockReset();
-  vi.stubGlobal('matchMedia', () => ({ get matches() { return phone; } }));
+  onOpenChange.mockReset();
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); });
 
-const show = (showCloseButton = true) => {
-  render(<Dialog open onOpenChange={onOpenChange}><DialogContent showCloseButton={showCloseButton}>
+const show = ({ showCloseButton = true, sheet = '1' } = {}) => {
+  render(<Dialog open onOpenChange={onOpenChange}><DialogContent showCloseButton={showCloseButton} style={{ '--dialog-sheet': sheet } as React.CSSProperties}>
     <DialogTitle>Aufgabe</DialogTitle><DialogDescription>Beschreibung</DialogDescription>
     <div data-testid="list">Liste</div><input aria-label="Preis" />
   </DialogContent></Dialog>);
@@ -53,11 +51,11 @@ describe('Sheet wegwischen', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
   it('does nothing while the close button is missing', async () => {
-    show(false); await drag(screen.getByText('Aufgabe'), 300);
+    show({ showCloseButton: false }); await drag(screen.getByText('Aufgabe'), 300);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
-  it('does nothing on wide screens', async () => {
-    phone = false; show(); await drag(screen.getByText('Aufgabe'), 300);
+  it('does nothing where the dialog is not a sheet', async () => {
+    show({ sheet: '' }); await drag(screen.getByText('Aufgabe'), 300);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

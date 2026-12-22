@@ -145,6 +145,7 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
 @keyframes sheet-leave { to { transform: translateY(100%); } }
 @media (max-width: 639px) {
   .parity-dialog[data-slot=dialog-content] {
+    --dialog-sheet: 1; /* Read by swipe-to-close.ts. */
     top: auto; bottom: var(--dialog-keyboard-inset, 0px); left: 0;
     transform: none; translate: none;
     width: 100%; max-width: 100%; max-height: min(92dvh, calc(var(--dialog-viewport-height, 100dvh) - 1rem));

@@ -6,8 +6,8 @@ const CLOSE_SHARE = 0.3, FLICK_SPEED = 0.5, FLICK_MIN = 24;
 const REST = 80;
 
 /** True once nothing between the finger and the sheet can scroll up any further. */
-function atTop(target: EventTarget | null, sheet: HTMLElement) {
-  for (let node = target as Element | null; node && sheet.contains(node); node = node.parentElement) if (node.scrollTop > 0) return false;
+function atTop(target: Element, sheet: HTMLElement) {
+  for (let node: Element | null = target; node && sheet.contains(node); node = node.parentElement) if (node.scrollTop > 0) return false;
   return true;
 }
 
@@ -20,8 +20,6 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
     const button = closeButton.current;
     const sheet = button?.closest<HTMLElement>('[data-slot=dialog-content]');
     if (!button || !sheet) return;
-    const phone = window.matchMedia?.('(max-width: 639px)');
-    if (!phone) return;
 
     let start: { x: number; y: number } | null = null;
     let dragging = false, offset = 0, speed = 0, movedAt = 0;
@@ -36,10 +34,14 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
     };
     const onStart = (event: TouchEvent) => {
       if (event.touches.length > 1) { cancel(); return; }
+      const target = event.target as Element;
+      // The stylesheet decides where a dialog is a sheet.
+      if (!getComputedStyle(sheet).getPropertyValue('--dialog-sheet')) return;
       // In the focused field, dragging moves the text cursor.
-      if (!phone.matches || event.target === document.activeElement && (event.target as Element).matches('input, textarea') || !atTop(event.target, sheet)) return;
+      if (target === document.activeElement && target.matches('input, textarea')) return;
+      if (!atTop(target, sheet)) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-      offset = 0; speed = 0; movedAt = event.timeStamp;
+      offset = 0; movedAt = event.timeStamp;
     };
     const onMove = (event: TouchEvent) => {
       if (!start) return;
@@ -58,25 +60,19 @@ export function useSwipeToClose(closeButton: RefObject<HTMLButtonElement | null>
       sheet.style.transform = `translateY(${offset}px)`;
     };
     const onEnd = (event: TouchEvent) => {
-      if (!dragging) { start = null; return; }
       const flick = speed > FLICK_SPEED && offset > FLICK_MIN && event.timeStamp - movedAt < REST;
-      if (!flick && offset < sheet.offsetHeight * CLOSE_SHARE) { cancel(); return; }
+      if (!dragging || !flick && offset < sheet.offsetHeight * CLOSE_SHARE) { cancel(); return; }
       start = null; dragging = false;
       button.click();
       // Still open: the dialog asks first, or it is busy.
       requestAnimationFrame(() => { if (sheet.dataset.state === 'open') settle(); });
     };
 
-    sheet.addEventListener('touchstart', onStart, { passive: true });
-    sheet.addEventListener('touchmove', onMove, { passive: false });
-    sheet.addEventListener('touchend', onEnd);
-    sheet.addEventListener('touchcancel', cancel);
-    return () => {
-      cancel();
-      sheet.removeEventListener('touchstart', onStart);
-      sheet.removeEventListener('touchmove', onMove);
-      sheet.removeEventListener('touchend', onEnd);
-      sheet.removeEventListener('touchcancel', cancel);
-    };
+    const listeners = new AbortController(), { signal } = listeners;
+    sheet.addEventListener('touchstart', onStart, { passive: true, signal });
+    sheet.addEventListener('touchmove', onMove, { passive: false, signal });
+    sheet.addEventListener('touchend', onEnd, { signal });
+    sheet.addEventListener('touchcancel', cancel, { signal });
+    return () => { cancel(); listeners.abort(); };
   }, [closeButton]);
 }
