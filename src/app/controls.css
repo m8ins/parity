@@ -144,7 +144,7 @@ html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-f
 @media (max-width: 639px) {
   .parity-dialog[data-slot=dialog-content] {
     top: auto; bottom: var(--dialog-keyboard-inset, 0px); left: 0;
-    transform: translateY(var(--sheet-drag-offset, 0px)); translate: none;
+    transform: none; translate: none;
     width: 100%; max-width: 100%; max-height: min(92dvh, calc(var(--dialog-viewport-height, 100dvh) - 1rem));
     border-radius: var(--sys-radius-surface) var(--sys-radius-surface) 0 0;
     padding-bottom: max(var(--sys-inset-surface), env(safe-area-inset-bottom));

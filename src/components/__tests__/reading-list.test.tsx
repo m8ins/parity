@@ -114,6 +114,41 @@ describe('Ablesen', () => {
     expect(await screen.findByText(/wurde abgelehnt/)).toBeVisible();
     expect(field('Strom')).toHaveValue('');
   });
+  it('führt vom Zähler geöffnet zu dessen Ablesungen zurück', async () => {
+    const back = `/meter/${gas.id}?period=p1&view=readings`;
+    render(<ReadingList userId={userId} meters={readingFixture.initialMeters} data={readingFixture.initialData} initialMeterId={gas.id} back={back} />);
+    expect(screen.getByRole('link', { name: 'Abbrechen' })).toHaveAttribute('href', back);
+    await userEvent.type(field('Gas'), '8.500'); await save();
+    await waitFor(() => expect(push).toHaveBeenCalledWith(back));
+  });
+  it('sendet nichts für ein Datum in der Zukunft', async () => {
+    show();
+    await userEvent.type(field('Strom'), '24.500');
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '2999-01-01' } });
+    await save();
+    expect(screen.getByRole('alert')).toHaveTextContent('nicht in der Zukunft');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('sperrt Eingaben und weitere Aufträge, solange gespeichert wird', async () => {
+    rpc.mockReturnValue(new Promise(() => {}));
+    show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    fireEvent.submit(field('Strom').closest('form')!);
+    await waitFor(() => expect(rpc).toHaveBeenCalledOnce());
+    expect(field('Strom')).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Wird gespeichert …' })).toBeDisabled();
+  });
+  it('sendet nach einem Kontowechsel nichts und zeigt fremde Aufträge nicht', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'other' } }, error: null });
+    const view = show();
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    expect(await screen.findByText(/^Noch nicht bestätigt/)).toBeVisible();
+    expect(rpc).not.toHaveBeenCalled();
+    view.unmount();
+    render(<ReadingList userId="other" meters={readingFixture.initialMeters} data={readingFixture.initialData} />);
+    expect(field('Strom')).toHaveValue('');
+    expect(screen.queryByText(/^Noch nicht bestätigt/)).toBeNull();
+  });
   it('fragt vor dem Verwerfen nach', async () => {
     show();
     await userEvent.type(field('Strom'), '24.500');

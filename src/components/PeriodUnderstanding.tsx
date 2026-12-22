@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Contract, Meter, Rate, Reading } from '@/lib/types';
 import { estimateWindow, readingsInPeriod, usageProfile } from '@/lib/calculations';
@@ -8,9 +9,10 @@ import { formatDate } from '@/lib/date-utils';
 import { periodIsFinished, shiftDate } from '@/lib/billing-period';
 import { localToday } from '@/lib/meter-setup';
 import { formatReading, readingUnit } from '@/lib/readings';
-import { ContractChart } from './contract-chart';
 import { ContractMonthlyTable } from './contract-monthly-table';
 
+// The chart library is large and only needed once this view is open.
+const ContractChart = dynamic(() => import('./contract-chart').then(module => module.ContractChart), { ssr: false, loading: () => <div className="understand-chart-canvas" /> });
 const money = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const quantity = (value: number) => value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const date = (value: string) => formatDate(value, 'de-DE');

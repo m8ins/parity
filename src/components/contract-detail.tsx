@@ -43,7 +43,6 @@ import {
 } from 'lucide-react';
 import { PeriodUnderstanding } from './PeriodUnderstanding';
 import { RateHistory } from '@/components/history-lists';
-import { ReadingDialog } from '@/components/reading-dialog';
 import {
   Table,
   TableBody,
@@ -158,11 +157,6 @@ export function ContractDetail({
     if (error) throw error;
     setReadings(readings.filter(reading => reading.id !== rid));
   });
-
-  const handleReadingAdded = (reading: Reading) => {
-    setReadings(previous => newestFirst([reading, ...previous]));
-    router.refresh();
-  };
 
   if (!meter) return <RouteState />;
   if (selectedContractId && !contract) return <RouteState title="Zeitraum nicht verfügbar" href={`/meter/${meter.id}`} label="Zum aktuellen Zeitraum">Dieser Zeitraum wurde entfernt oder ist für diesen Zähler nicht zugänglich.</RouteState>;
@@ -376,17 +370,9 @@ export function ContractDetail({
       {view === 'readings' && <div>
           <section className="detail-readings" aria-label="Alle Ablesungen">
               <div className="detail-toolbar">
-                <ReadingDialog
-                  meterId={meter.id} userId={meter.user_id}
-              meterName={meter.name}
-              meterType={meter.type}
-                  lastReadingValue={readings[0]?.value}
-                  onSuccess={handleReadingAdded}
-                >
-                  <Button variant="outline" size="sm">
-                    <Plus className="mr-2 h-4 w-4" /> Ablesung hinzufügen
-                  </Button>
-                </ReadingDialog>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/ablesen?meter=${meter.id}${contract ? `&period=${contract.id}` : ''}`}><Plus className="mr-2 h-4 w-4" /> Ablesung hinzufügen</Link>
+                </Button>
               </div>
               {actionErrorTarget === 'readings' && actionError && <p className="form-error" role="alert">{actionError}</p>}
                 <Table>
