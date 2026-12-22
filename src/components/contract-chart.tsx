@@ -25,7 +25,7 @@ export function ContractChart({ data, unit, goal, isGood, className, compact = f
     const actualColor = isGood ? 'var(--sys-color-chart-actual)' : 'var(--sys-color-content-utility-error)'
 
     const domainMax = Math.max(
-        ...data.flatMap(d => [d.projected, d.actual ?? 0]),
+        ...data.flatMap(d => [d.projected ?? 0, d.actual ?? 0]),
         goal ?? 0
     ) * 1.1 || 1 // Keep a readable axis for explicitly zero consumption
 
