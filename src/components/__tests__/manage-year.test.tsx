@@ -5,9 +5,9 @@ import { ContractDetail } from '../contract-detail';
 import { UNDERSTANDING_AS_OF, understandingFixture } from '@/lib/understanding-fixture';
 import type { Contract } from '@/lib/types';
 
-const { rpc, refresh } = vi.hoisted(() => ({ rpc: vi.fn(), refresh: vi.fn() }));
+const { rpc, refresh, push } = vi.hoisted(() => ({ rpc: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh, push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh, push }) }));
 
 const fixture = understandingFixture('electricity');
 const [running, previous] = fixture.data.contracts;
@@ -115,6 +115,9 @@ describe('correcting a billing year', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Neues Jahr oder neuer Anbieter' }));
     expect(screen.getByRole('heading', { name: 'Eingaben verwerfen?' })).toBeVisible();
     await press('Weiter bearbeiten'); expect(screen.getByLabelText('Anbieter')).toHaveValue('Neu');
+    await userEvent.click(screen.getByRole('link', { name: 'Neues Jahr oder neuer Anbieter' })); await press('Verwerfen');
+    expect(push).toHaveBeenCalledWith(`/meter/${fixture.meter.id}/abrechnung?period=${running.id}&start=1`);
+    await press('Weiter bearbeiten');
     await userEvent.keyboard('{Escape}'); await press('Verwerfen');
     expect(screen.queryByRole('dialog')).toBeNull(); expect(rpc).not.toHaveBeenCalled();
   });

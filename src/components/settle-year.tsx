@@ -12,7 +12,7 @@ import { balanceText, euro, longDay } from '@/lib/outcome';
 import { checkReading, noCheck } from '@/lib/reading-check';
 import { loadReadingDraft, type ReadingDraft } from '@/lib/reading-request';
 import { formatReading, readingUnit } from '@/lib/readings';
-import { initialLastDay, initialStart, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, startError, startIsFixed, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
+import { failures, initialLastDay, initialStart, isNewestPeriod, nextErrors, nextOutcome, nextRequest, nextValues, nextYear, saveNext, saveResult, settledForecast, settleStep, startError, startIsFixed, type NextRequest, type ResultRequest, type ResultSaved, type SaveFailure } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Meter, MeterData } from '@/lib/types';
 import { Balance } from './balance-chart';
@@ -22,13 +22,6 @@ import { Button } from './ui/button';
 import { SegmentedControl } from './ui/segmented-control';
 import { useUnloadGuard } from './use-unload-guard';
 
-export const failures: Record<SaveFailure, string> = {
-  changed: 'Der Zähler wurde inzwischen geändert. Lade die Seite neu und prüfe deine Angaben.',
-  rejected: 'Die Angaben wurden abgelehnt. Prüfe sie und speichere noch einmal.',
-  uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es wird nichts doppelt angelegt.',
-  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.',
-  storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
-};
 /** Below this, the bill and Parity's own figure count as the same. */
 const NOTABLE_DIFFERENCE = 25;
 

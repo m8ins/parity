@@ -71,7 +71,6 @@ export function ContractDetail({
   }, [view]);
   const [readings, setReadings] = useState<Reading[]>(() => newestFirst(initialData.readings));
 
-
   // Newest period first; default the view to it.
   const [selectedContractId, setSelectedContractId] = useState(
     initialContractId ?? contracts[0]?.id ?? '',
@@ -153,11 +152,9 @@ export function ContractDetail({
         view={view} leaveGuard={leaveGuard} onView={showView} onLeave={() => leaveDialog()}
         onReadingDeleted={id => { setReadings(previous => previous.filter(reading => reading.id !== id)); router.refresh(); }}
         onRates={next => { setRatesByContract(previous => ({ ...previous, [contract!.id]: next })); router.refresh(); }}
-        onPeriod={(saved, complete) => {
-          setContracts(previous => previous.map(item => item.id === saved.id ? saved : item));
-          // Without a connection, refreshing would reload the page and lose what is typed.
-          if (complete) leaveDialog(() => router.refresh());
-        }} />
+        onPeriod={saved => setContracts(previous => previous.map(item => item.id === saved.id ? saved : item))}
+        // Not after each part: without a connection, refreshing would reload the page and lose what is typed.
+        onPeriodDone={() => leaveDialog(() => router.refresh())} />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { continuationErrors, continuationPayload, settlementPayload, type ContinuationInput } from './billing-actions';
+import { continuationErrors, continuationPayload, type ContinuationInput, type ContinuationPayload } from './billing-actions';
 import { periodIsFinished, shiftDate, validDate } from './billing-period';
-import { writeFailure, type WriteFailure } from './billing-year';
+import { saveYear, writeFailure, type WriteFailure } from './billing-year';
 import { activeRate, estimateWindow, roundUpEuro } from './calculations';
 import { conditionValues, laterRates, type ConditionValues } from './conditions';
 import { formatDate } from './date-utils';
@@ -41,7 +41,6 @@ export function settledForecast(meter: Meter, period: Contract, end: string, rea
 }
 
 export interface NextYear {
-  start: string;
   /** Exclusive; null while a stored change lies behind the first year. */ end: string | null;
   /** Prices and payments already stored for later. They move along. */ later: Rate[];
 }
@@ -61,7 +60,7 @@ export function startError(period: Contract, start: string) {
 export function nextYear(period: Contract, rates: Rate[], start: string): NextYear {
   const later = laterRates(rates, start);
   const { end } = estimateWindow({ ...period, period_start: start, period_end: undefined }, start);
-  return { start, end: later.some(rate => rate.effective_from >= end) ? null : end, later };
+  return { end: later.some(rate => rate.effective_from >= end) ? null : end, later };
 }
 export const nextValues = (rates: Rate[], start: string) => conditionValues(activeRate(rates, start));
 
@@ -90,8 +89,15 @@ export function nextOutcome(meter: Meter, period: Contract, readings: Reading[],
 }
 
 export interface ResultRequest { period: Contract; /** Exclusive. */ end: string; reading: ReadingDraft | null; amount: number; date: string }
-export interface NextRequest { requestId: string; period: Contract; payload: ReturnType<typeof continuationPayload> }
+export interface NextRequest { requestId: string; period: Contract; payload: ContinuationPayload }
 export type SaveFailure = WriteFailure | 'unsent' | 'storage';
+export const failures: Record<SaveFailure, string> = {
+  changed: 'Der Zähler wurde inzwischen geändert. Lade die Seite neu und prüfe deine Angaben.',
+  rejected: 'Die Angaben wurden abgelehnt. Prüfe sie und speichere noch einmal.',
+  uncertain: 'Noch nicht bestätigt. Speichere noch einmal, es wird nichts doppelt angelegt.',
+  unsent: 'Nicht gesendet. Prüfe deine Verbindung oder melde dich neu an.',
+  storage: 'Dein Browser erlaubt keinen Sitzungsspeicher. Ohne ihn wird nichts gesendet.',
+};
 
 async function signedIn(client: SupabaseClient, userId: string) {
   try {
@@ -113,9 +119,7 @@ export async function saveResult(client: SupabaseClient, userId: string, request
   if (request.reading && !storageAvailable()) return stop(repeated ? 'uncertain' : 'storage');
   try {
     if (period.period_end !== request.end) {
-      const { data, error } = await client.rpc('set_billing_period_end', { p_period_id: period.id, p_expected_start: period.period_start, p_expected_end: period.period_end ?? null, p_end: request.end });
-      if (error || !data?.id) return stop(writeFailure(error));
-      period = data;
+      period = await saveYear(client, period, { ends_before: request.end });
     }
     if (request.reading) {
       const { status } = await sendReading(client, userId, request.reading);
@@ -123,11 +127,9 @@ export async function saveResult(client: SupabaseClient, userId: string, request
       if (status !== 'saved') return stop(status);
       readingSaved = true;
     }
-    const { data, error } = await client.rpc('save_billing_settlement', settlementPayload(period, request.amount, request.date));
-    if (error || !data?.id) return stop(writeFailure(error));
-    period = data;
+    period = await saveYear(client, period, { settlement_amount: request.amount, settlement_date: request.date });
     return stop('saved');
-  } catch { return stop('uncertain'); }
+  } catch (error) { return stop(writeFailure(error)); }
 }
 
 export const nextRequest = (period: Contract, contracts: Contract[], rates: Rate[], input: NextInput, gas: boolean): NextRequest =>

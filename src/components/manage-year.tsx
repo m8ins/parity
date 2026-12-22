@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { saveYear, writeFailure, yearErrors, yearTarget, yearValues, type WriteFailure, type YearValues } from '@/lib/billing-year';
 import type { LeaveGuard } from '@/lib/meter-view';
-import { isNewestPeriod, startYearHref } from '@/lib/settle-year';
+import { failures, isNewestPeriod, startYearHref } from '@/lib/settle-year';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Rate } from '@/lib/types';
 import { FlowField } from './flow-field';
-import { failures } from './settle-year';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { SegmentedControl } from './ui/segmented-control';
@@ -17,9 +17,9 @@ import { useUnloadGuard } from './use-unload-guard';
 const fields = ['start', 'lastDay', 'provider', 'amount', 'date'] as const;
 
 /** Corrects a billing year. Mounted only while the dialog is open. */
-function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onLeave }: {
+function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onDone, onLeave }: {
   period: Contract; contracts: Contract[]; rates: Rate[]; today: string; leaveGuard: RefObject<LeaveGuard | null>;
-  /** Closes the dialog once complete. Without that, a later write failed or is still running. */ onSaved: (period: Contract, complete: boolean) => void; /** Closes the dialog without saving. */ onLeave: () => void;
+  /** After each write; a later one can still fail. */ onSaved: (period: Contract) => void; /** Everything is stored: closes the dialog. */ onDone: () => void; /** Closes the dialog without saving. */ onLeave: () => void;
 }) {
   // What is stored. A save takes several writes, so it can move on although a later one failed.
   const [stored, setStored] = useState(period);
@@ -27,7 +27,9 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onLe
   const [errors, setErrors] = useState<ReturnType<typeof yearErrors>>({});
   const [failure, setFailure] = useState<WriteFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  // Where the question about unsaved input was asked from, to go on there.
+  const [asking, setAsking] = useState<'close' | 'start' | null>(null);
+  const router = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
   const pending = failure === 'uncertain', locked = busy || pending;
@@ -37,7 +39,7 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onLe
   useUnloadGuard(dirty || busy);
   useImperativeHandle(leaveGuard, () => () => {
     if (busy) return false;
-    if (dirty) setAsking(true);
+    if (dirty) setAsking('close');
     return !dirty;
   }, [busy, dirty]);
   useEffect(() => { if (asking) heading.current?.focus(); }, [asking]);
@@ -56,27 +58,26 @@ function ManageYear({ period, contracts, rates, today, leaveGuard, onSaved, onLe
     if (first) { document.getElementById(`year-${first}`)?.focus(); return; }
     inFlight.current = true; setBusy(true); setFailure(null);
     try {
-      const saved = await saveYear(createClient(), stored, target, part => { setStored(part); onSaved(part, false); });
-      onSaved(saved, true);
+      await saveYear(createClient(), stored, target, part => { setStored(part); onSaved(part); });
+      onDone();
     } catch (error) { setFailure(writeFailure(error)); }
     finally { inFlight.current = false; setBusy(false); }
   }
 
   return <>
-    {asking && <>
+    {asking ? <>
       <DialogHeader>
         <DialogTitle ref={heading} tabIndex={-1}>{pending ? 'Ohne Bestätigung schließen?' : 'Eingaben verwerfen?'}</DialogTitle>
         <DialogDescription>{pending ? 'Ob deine Änderungen gespeichert wurden, ist noch offen.' : 'Deine Änderungen sind noch nicht gespeichert.'}</DialogDescription>
       </DialogHeader>
       <div className="form-actions setup-actions">
-        <Button variant="outline" onClick={() => setAsking(false)}>Weiter bearbeiten</Button>
-        <Button onClick={onLeave}>{pending ? 'Schließen' : 'Verwerfen'}</Button>
+        <Button variant="outline" onClick={() => setAsking(null)}>Weiter bearbeiten</Button>
+        <Button onClick={() => { if (asking === 'start') router.push(startYearHref(stored)); else onLeave(); }}>{pending ? 'Schließen' : 'Verwerfen'}</Button>
       </div>
-    </>}
-    {!asking && <>
+    </> : <>
       <DialogHeader>
         <DialogTitle>Abrechnungsjahr</DialogTitle>
-        {isNewestPeriod(stored, contracts) && <Link className="text-action" href={startYearHref(stored)} onClick={event => { if (!leaveGuard.current?.()) event.preventDefault(); }}>Neues Jahr oder neuer Anbieter</Link>}
+        {isNewestPeriod(stored, contracts) && <Link className="text-action" href={startYearHref(stored)} onClick={event => { if (busy || dirty) event.preventDefault(); if (!busy && dirty) setAsking('start'); }}>Neues Jahr oder neuer Anbieter</Link>}
       </DialogHeader>
       <form className="setup-fields" onSubmit={submit} noValidate aria-busy={busy}>
         <div className="rate-fields">
