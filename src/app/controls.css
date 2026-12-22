@@ -134,7 +134,8 @@ a.parity-link:active { color: var(--cmp-link-active); }
 .parity-input-group .parity-input { border: 0; background: transparent; box-shadow: none; }
 .parity-input-group:focus-within { border-color: var(--sys-color-content-primary); }
 html[data-keyboard=true] .parity-input-group:focus-within { outline: var(--sys-focus-width) solid var(--cmp-form-border-focus); outline-offset: var(--sys-focus-offset); }
-.parity-input-group .parity-input:focus-visible { outline: none; }
+/* The group draws the ring. This has to outweigh the keyboard ring of a single input above. */
+.parity-input-group .parity-input:focus-visible, html[data-keyboard=true] .parity-input-group .parity-input:focus { outline: none; }
 .parity-input-group:has([aria-invalid=true]) { border-color: var(--cmp-form-border-error); border-width: var(--sys-error-width); }
 .parity-surface { border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-card); }
 .parity-popup { background: var(--sys-color-background-surface-1); color: var(--sys-color-content-primary); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-control); box-shadow: var(--sys-shadow-popover); max-width: calc(100vw - 2rem); }

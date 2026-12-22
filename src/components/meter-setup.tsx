@@ -36,7 +36,7 @@ function fieldText(key: Exclude<SetupField, 'type'>, unit: string): { label: str
     case 'provider': return { label: 'Anbieter (optional)' };
     case 'arbeitspreis': return { label: 'Arbeitspreis', unit: 'ct/kWh' };
     case 'grundpreis': return { label: 'Grundpreis', unit: '€/Monat' };
-    case 'umrechnungsfaktor': return { label: 'Umrechnung', unit: 'kWh/m³', hint: 'Brennwert mal Zustandszahl, steht auf der Abrechnung.' };
+    case 'umrechnungsfaktor': return { label: 'Umrechnung', unit: 'kWh/m³', hint: 'Meist etwa 10. Genau steht es auf der Abrechnung: Brennwert mal Zustandszahl.' };
     case 'start': return { label: 'Beginn' };
     case 'abschlag': return { label: 'Abschlag', unit: '€/Monat' };
     case 'reading_start': return { label: 'Zählerstand zu Beginn', unit };
