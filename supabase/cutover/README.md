@@ -21,10 +21,19 @@ Zwischen Schritt 3 und 4 zeigt die alte App weiter alles an, lehnt aber Änderun
 
 Die ersten beiden stehen weiter in den neuen Tabellen, bis `1_cutover.sql` erneut läuft und sie überschreibt.
 
-## Geprüft (22.12.2026, nur lokal, PostgreSQL 16, erfundene Daten)
+## Geprüft
+
+Lokal mit erfundenen Daten (22.12.2026, PostgreSQL 16):
 
 - Umstellung und Rückweg mit den zwölf Zählern aus `docs/verification/split-model/fixture.sql`: Prognosen vorher und nachher gleich.
 - Schreibfunktionen: `docs/verification/split-model/writes.sql`, nach Schritt 3 ausführen. Macht alles rückgängig.
 - Die App im Browser gegen die umgestellte Datenbank, danach der Rückweg mit den neuen Einträgen und eine zweite Umstellung.
 
-Nicht geprüft: echtes Backup und das gehostete Projekt.
+Mit dem Backup vom 22.12.2026 (PostgreSQL 17, Wegwerf-Datenbank auf dem Mac):
+
+- Umstellung, Rückweg und zweite Umstellung ohne Fehler, keine ausgelassenen Konditionen oder Einträge.
+- Prognosen aller sechs Zeiträume bleiben gleich, auch nach dem Rückweg gegen die ursprünglichen Daten. Für einen Gas-Zeitraum gab es keinen Eurobetrag zu vergleichen.
+- Nach dem Rückweg haben die Einträge in `rates` neue IDs und ein neues Erstelldatum, sonst sind die alten Tabellen identisch.
+- Das Backup enthält keine früheren Fassungen. Deren Übernahme ist nur mit erfundenen Daten geprüft.
+
+Nicht geprüft: das gehostete Projekt.
