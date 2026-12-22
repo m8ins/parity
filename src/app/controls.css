@@ -206,7 +206,7 @@ fieldset { min-width: 0; }
 .form-field { display: grid; gap: var(--sys-gap-label); min-width: 0; }
 .form-error { color: var(--sys-color-content-utility-error); font: var(--sys-font-support); }
 .form-success { color: var(--sys-color-content-utility-success); font: var(--sys-font-support); }
-.parity-header { position: sticky; top: 0; z-index: 10; background: var(--sys-color-background-default); border-bottom: var(--sys-border-width) solid var(--sys-color-border-default); }
+.parity-header { position: sticky; top: 0; z-index: 10; background: var(--sys-color-background-surface-1); border-bottom: var(--sys-border-width) solid var(--sys-color-border-default); }
 .parity-header > div { width: 100%; max-width: var(--sys-size-page); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--sys-gap-item); padding: var(--sys-gap-inline) var(--sys-inset-page); }
 .parity-wordmark { display: inline-flex; align-items: center; min-height: var(--sys-size-target-min); font: var(--ref-font-weight-medium) var(--ref-step-1)/1 var(--ref-font-family); letter-spacing: var(--sys-tracking-title); }
 .parity-header-actions { display: flex; align-items: center; gap: var(--sys-gap-item); }
