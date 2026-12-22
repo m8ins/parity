@@ -1,19 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RateHistory } from '../history-lists';
+import { RatesDialog } from '../history-lists';
 import { ContractDetail } from '../contract-detail';
 import { understandingFixture } from '@/lib/understanding-fixture';
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc, from }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
-vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Verbrauchsdiagramm</div> }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), back: vi.fn() }) }));
 const fixture = understandingFixture();
 const contract = fixture.data.contracts[0];
 const rates = fixture.data.ratesByContract[contract.id];
-const onChange = vi.fn(), onUnderstand = vi.fn();
+const onChange = vi.fn(), onLeave = vi.fn();
 function show(gas = false, initialData = rates) {
-  return render(<RateHistory contract={contract} initialData={initialData} isGas={gas} userId="synthetic-owner" onChange={onChange} onUnderstand={onUnderstand} asOf="2026-11-16" />);
+  return render(<RatesDialog open onOpenChange={vi.fn()} leaveGuard={{ current: null }} contract={contract} rates={initialData} isGas={gas} userId="synthetic-owner" onChange={onChange} onLeave={onLeave} today="2026-11-16" />);
 }
 async function open() { await userEvent.click(screen.getByRole('button', { name: 'Konditionen ändern' })); }
 async function edit(label: string, value: string) {
@@ -43,7 +42,7 @@ describe('dated condition management', () => {
     expect(rpc.mock.calls[0][1].p_payload).toMatchObject({ effective_from: '2026-02-01', arbeitspreis: 31.23456, grundpreis: 10, abschlag: 100, operation: 'create' });
     expect(onChange).toHaveBeenCalledWith(rates);
     await userEvent.click(screen.getByRole('button', { name: 'Aktualisierte Einschätzung ansehen' }));
-    expect(onUnderstand).toHaveBeenCalledOnce();
+    expect(onLeave).toHaveBeenCalledOnce();
   });
   it.each(['Grundpreis', 'Arbeitspreis', 'Abschlag'])('changes only %s and retains an explicit zero', async label => {
     show(); await open(); await edit(label, '0'); await review(); await save();
@@ -72,7 +71,7 @@ describe('dated condition management', () => {
   });
   it('does not prompt to discard unchanged prefilled values', async () => {
     show(); await open(); await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Preise und Abschlag' })).toBeVisible();
   });
   it('blocks double submission, closing and field changes while pending', async () => {
     let finish!: (value: unknown) => void;
@@ -106,7 +105,7 @@ describe('dated condition management', () => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'lost' } });
     const first = show(); await open(); await edit('Abschlag', '0'); await review(); await save();
     first.unmount();
-    render(<RateHistory contract={contract} initialData={rates} isGas={false} userId="different-owner" onChange={onChange} onUnderstand={onUnderstand} asOf="2026-11-16" />);
+    render(<RatesDialog open onOpenChange={vi.fn()} leaveGuard={{ current: null }} contract={contract} rates={rates} isGas={false} userId="different-owner" onChange={onChange} onLeave={onLeave} today="2026-11-16" />);
     await open();
     expect(screen.getByLabelText('Abschlag')).toHaveValue('110');
     expect(screen.queryByRole('button', { name: 'Speicherung prüfen' })).not.toBeInTheDocument();
@@ -150,15 +149,14 @@ describe('dated condition management', () => {
     expect(screen.getByLabelText('Arbeitspreis')).toHaveValue('33,333');
     await review(); await save(); expect(rpc).toHaveBeenCalledTimes(2);
   });
-  it('updates the existing estimate and returns focus to Verstehen in the same period', async () => {
+  it('updates the existing estimate and returns focus to the meter in the same period', async () => {
     rpc.mockResolvedValue({ data: { confirmed: true, rates: [...rates, { ...rates[1], id: 'new', effective_from: '2026-11-16', arbeitspreis: 0 }] }, error: null });
     render(<ContractDetail initialMeter={fixture.meter} initialData={fixture.data} asOf="2026-11-16" />);
     const before = screen.getByRole('heading', { name: /Nachzahlung/ }).textContent;
-    await userEvent.click(screen.getByRole('tab', { name: 'Konditionen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preise und Abschlag' }));
     await open(); await edit('Arbeitspreis', '0'); await review(); await save();
     await userEvent.click(screen.getByRole('button', { name: 'Aktualisierte Einschätzung ansehen' }));
     expect(screen.getByRole('heading', { name: /Erstattung/ }).textContent).not.toBe(before);
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Verstehen' })).toHaveFocus());
-    expect(screen.getByText('Kosten und Abschlag').closest('details')).not.toHaveAttribute('open');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Preise und Abschlag' })).toHaveFocus());
   });
 });

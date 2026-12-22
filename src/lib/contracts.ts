@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { Contract, Rate, Reading, MeterData } from "./types";
+import { inclusiveEnd } from "./billing-period";
+import { monthYear } from "./outcome";
+import { Contract, Meter, Rate, Reading, MeterData } from "./types";
 
 /**
  * Loads every billing period of a meter together with its rates and readings.
@@ -50,40 +52,12 @@ export async function loadMeterData(
   };
 }
 
-function monthYear(year: number, monthIndex: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    year: "numeric",
-  }).format(new Date(year, monthIndex, 1));
-}
-
-/**
- * Short label for a billing period as a month range, e.g.
- * "Oct 2025 – Oct 2026", plus the provider when set. A single-month period
- * collapses to just "Oct 2025". Used in the period switcher.
- *
- * period_end is the exclusive boundary (the next period's start), so the last
- * covered day is one day earlier. Missing period_end is displayed as open. `locale` defaults to en-US; pass the active UI locale.
- */
-export function formatPeriodLabel(
-  contract: Contract,
-  locale: string = "en-US",
-): string {
-  const [sy, sm] = contract.period_start.split("-").map(Number);
-  const startLabel = monthYear(sy, sm - 1, locale);
-
-  if (!contract.period_end) {
-    const label = `${startLabel} – ${locale.startsWith('de') ? 'offen' : 'open'}`;
-    return contract.provider ? `${label} · ${contract.provider}` : label;
-  }
-  const endIso = contract.period_end;
-  const [ey, em, ed] = endIso.split("-").map(Number);
-  const lastDay = new Date(ey, em - 1, ed - 1); // exclusive end → last covered day
-  const endLabel = monthYear(lastDay.getFullYear(), lastDay.getMonth(), locale);
-
-  const range =
-    startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
-  return contract.provider ? `${range} · ${contract.provider}` : range;
+/** A billing period as its provider and months, e.g. "e.on, Oktober 2025 bis September 2026". */
+export function formatPeriodLabel(contract: Contract): string {
+  const start = monthYear(contract.period_start);
+  const end = contract.period_end && monthYear(inclusiveEnd(contract));
+  const range = !end ? `seit ${start}` : end === start ? start : `${start} bis ${end}`;
+  return contract.provider ? `${contract.provider}, ${range}` : range;
 }
 
 /**
@@ -93,4 +67,13 @@ export function formatPeriodLabel(
 export function addOneYear(isoDate: string): string {
   const [y, m, d] = isoDate.split("-");
   return `${Number(y) + 1}-${m}-${d}`;
+}
+
+/** All meters with their data, oldest first. */
+export async function loadMeters(supabase: SupabaseClient): Promise<{ meters: Meter[]; data: Record<string, MeterData> }> {
+  const { data, error } = await supabase.from('meters').select('*').order('created_at', { ascending: true });
+  if (error || !data) throw error ?? new Error('Keine Übersicht erhalten');
+  const meters = data as Meter[];
+  const loaded = await Promise.all(meters.map(meter => loadMeterData(supabase, meter.id)));
+  return { meters, data: Object.fromEntries(meters.map((meter, index) => [meter.id, loaded[index]])) };
 }

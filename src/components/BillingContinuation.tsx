@@ -11,6 +11,7 @@ import { loadMeterData } from '@/lib/contracts';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { useUnloadGuard } from './use-unload-guard';
 
 type InputValues = { start: string; end: string; provider: string; values: ConditionValues; confirmBoundary: boolean };
 type Draft = { requestId: string; payload: ReturnType<typeof continuationPayload>; period: Contract; contracts: Contract[]; rates: Rate[]; input: InputValues };
@@ -49,12 +50,7 @@ export function BillingContinuation({ meter, period, contracts, rates, onSaved, 
     const frame = requestAnimationFrame(() => heading.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open, step, discard, pendingStart]);
-  useEffect(() => {
-    if (!open || step === 'success' || !(dirty || uncertain || busy)) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, step, dirty, uncertain, busy]);
+  useUnloadGuard(open && step !== 'success' && (dirty || uncertain || busy));
   function begin() {
     const start = period.period_end ?? '';
     const initial = { start, end: '', provider: period.provider ?? '', values: conditionValues(continuationInitialRate(period, rates, start)), confirmBoundary: false };

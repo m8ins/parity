@@ -1,196 +1,165 @@
 /*
- * PARITY FOUNDATION — gemeinsame Quelle für Anwendung und Tokenvorschau.
- * Primitive → semantische Rollen → Komponenten.
- * Nordstern A / Atkinson Hyperlegible Next und Farb-/Interaktionsrichtung
- * sind gewählt. Formulare/Zahlen bleiben stabil; nur Seiten-Titel/-Ränder fluid.
- * Diese Datei ist die einzige gepflegte Tokenquelle;
- * nicht zusätzlich dieselben Werte in einer JSON-Datei von Hand pflegen.
+ * PARITY FOUNDATION: gemeinsame Quelle für Anwendung und Tokenvorschau.
+ * Vorgabe: DESIGN.md. Diese Datei ist die einzige gepflegte Tokenquelle.
  *
  * 1. ref = primitive Werte. Nur hier echte Farb-/Größenwerte definieren.
  * 2. sys = Bedeutung. Komponenten verwenden diese Rollen.
  * 3. cmp = Komponentenfarben und ihre vollständigen Zustände.
- * Typorolle und HTML-Semantik sind unabhängig (h2 darf Titelgröße haben).
  */
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  src: url('/fonts/AtkinsonHyperlegibleNext.ttf') format('truetype');
+  font-family: 'Hanken Grotesk';
+  src: url('/fonts/HankenGrotesk-latin.woff2') format('woff2');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
 }
 
 :root {
-  /* Primitive Colors: ausschließlich Farbwerte, keine UI-Zustände. */
-  --ref-color-ink-500: oklch(53% .02 264);
-  --ref-color-ink-600: oklch(47% .03 264);
-  --ref-color-ink-700: oklch(39.375129% 0.04015540 263.947164);
-  --ref-color-ink-800: oklch(33% .035 264);
-  --ref-color-cream-50: oklch(97.7% .0118 104.574367);
-  --ref-color-cream-100: oklch(97.5% .0125 104.574367);
-  --ref-color-cream-200: oklch(95.8% .019 104.574367);
-  --ref-color-cream-300: oklch(92.640917% 0.02656370 104.574367);
-  /* Warmgraue Zustände: geringe Buntheit, kein Hue-Mix zwischen Tinte/Creme. */
-  --ref-color-neutral-100: oklch(94.5% .008 104.574367);
-  --ref-color-neutral-200: oklch(92.5% .008 104.574367);
-  --ref-color-neutral-300: oklch(76.5% .008 104.574367);
-  --ref-color-orange-400: oklch(77% .17 46);
-  --ref-color-orange-500: oklch(74% .18 46);
-  --ref-color-orange-600: oklch(72% .18 46);
-  --ref-color-white: oklch(100% 0 none);
+  /* Primitive Farben. Bunte Töne teilen Chroma .16, neutrale haben Chroma 0. */
+  --ref-color-orange: oklch(55% .16 40);
+  --ref-color-blue: oklch(55% .16 260);
+  --ref-color-ink: oklch(20.5% 0 0);
+  --ref-color-ink-soft: oklch(32% 0 0);
+  --ref-color-gray: oklch(52% 0 0);
+  --ref-color-gray-light: oklch(84% 0 0);
+  --ref-color-line: oklch(92.5% 0 0);
+  --ref-color-fill: oklch(95.5% 0 0);
+  --ref-color-ground: oklch(98.5% 0 0);
+  --ref-color-white: oklch(100% 0 0);
   --ref-color-transparent: transparent;
-  --ref-color-red-50: oklch(91.32% .0302 26);
-  --ref-color-red-700: oklch(46% .16 26);
-  --ref-color-green-50: oklch(91.2% .0242 148);
-  --ref-color-green-700: oklch(45% .11 148);
-  --ref-color-amber-50: oklch(91.08% .0218 75);
-  --ref-color-amber-800: oklch(44% .09 75);
-  --ref-color-blue-50: oklch(91.08% .0254 255);
-  --ref-color-blue-700: oklch(44% .12 255);
-  --ref-color-violet-700: oklch(43% .12 300);
-  --ref-color-overlay: oklch(25% .02 264 / .48);
-  --ref-color-shadow: oklch(25% .02 264 / .12);
+  --ref-color-overlay: oklch(20.5% 0 0 / .4);
 
-  /* Primitive Typografie. rem respektiert die Schriftgröße des Browsers.
-     Kein html { font-size: 62.5% }, keine viewportabhängige Schrift für Formularrollen. */
-  --ref-font-family: 'Atkinson Hyperlegible Next', sans-serif;
-  --ref-font-size-100: .875rem; /* 14 px bei 16-px-Browserbasis */
-  --ref-font-size-200: 1rem; /* 16 */
-  --ref-font-size-300: 1.125rem; /* 18 */
-  --ref-font-size-400: 1.375rem; /* 22 */
-  --ref-font-size-500: 1.75rem; /* 28 */
-  --ref-font-size-600: 2rem; /* 32 */
-  --ref-font-size-700: 2.25rem; /* 36 */
+  /* Utopia, 360 bis 1440 px: Schrift 15 auf 16 px, Faktor 1,15 auf 1,2.
+     rem respektiert die Schriftgröße des Browsers. */
+  --ref-font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  --ref-step--1: clamp(.8152rem, .8092rem + .0268vw, .8333rem);
+  --ref-step-0: clamp(.9375rem, .9167rem + .0926vw, 1.0000rem);
+  --ref-step-1: clamp(1.0781rem, 1.0375rem + .1806vw, 1.2000rem);
+  --ref-step-2: clamp(1.2398rem, 1.1731rem + .2965vw, 1.4400rem);
+  --ref-step-3: clamp(1.4258rem, 1.3251rem + .4477vw, 1.7280rem);
+  --ref-step-4: clamp(1.6397rem, 1.4951rem + .6428vw, 2.0736rem);
+  --ref-step-5: clamp(1.8856rem, 1.6848rem + .8928vw, 2.4883rem);
+  --ref-step-6: clamp(2.1685rem, 1.8960rem + 1.2111vw, 2.9860rem);
   --ref-font-weight-regular: 400;
-  --ref-font-weight-semibold: 600;
-  --ref-font-weight-bold: 700;
-  --ref-leading-body: 1.5;
+  --ref-font-weight-medium: 500;
+  --ref-leading-body: 1.45;
   --ref-leading-control: 1.25;
-  --ref-leading-heading: 1.2;
-  --ref-leading-reading: 1.2;
+  --ref-leading-figure: 1.1;
 
-  /* Primitive Abstände: 4-px-Basis, bewusst ausgedünnte Skala.
-     Die Zahl bezeichnet Schritte von .25rem, keinen Pixelwert.
-     20/40 px erst ergänzen, wenn eine konkrete wiederkehrende Rolle fehlt.
-     Konturen, Radien und Schriftzeilen müssen diesem Raster nicht folgen. */
-  --ref-space-0: 0;
+  /* Utopia-Abstände: Basis 15 auf 16 px. Paare wachsen stärker als der Text. */
+  --ref-space-3xs: clamp(.2344rem, .2292rem + .0231vw, .2500rem);
+  --ref-space-2xs: clamp(.4688rem, .4583rem + .0463vw, .5000rem);
+  --ref-space-xs: clamp(.7031rem, .6875rem + .0694vw, .7500rem);
+  --ref-space-s: clamp(.9375rem, .9167rem + .0926vw, 1.0000rem);
+  --ref-space-m: clamp(1.4062rem, 1.3750rem + .1389vw, 1.5000rem);
+  --ref-space-l: clamp(1.8750rem, 1.8333rem + .1852vw, 2.0000rem);
+  --ref-space-xl: clamp(2.8125rem, 2.7500rem + .2778vw, 3.0000rem);
+  --ref-space-2xl: clamp(3.7500rem, 3.6667rem + .3704vw, 4.0000rem);
+  --ref-space-3xl: clamp(5.6250rem, 5.5000rem + .5556vw, 6.0000rem);
+  --ref-space-2xs-xs: clamp(.4688rem, .3750rem + .4167vw, .7500rem);
+  --ref-space-xs-s: clamp(.7031rem, .6042rem + .4398vw, 1.0000rem);
+  --ref-space-s-m: clamp(.9375rem, .7500rem + .8333vw, 1.5000rem);
+  --ref-space-s-l: clamp(.9375rem, .5833rem + 1.5741vw, 2.0000rem);
+  --ref-space-m-l: clamp(1.4062rem, 1.2083rem + .8796vw, 2.0000rem);
+  --ref-space-m-xl: clamp(1.4062rem, .8750rem + 2.3611vw, 3.0000rem);
+  --ref-space-l-2xl: clamp(1.8750rem, 1.1667rem + 3.1481vw, 4.0000rem);
+  --ref-space-xl-3xl: clamp(2.8125rem, 1.7500rem + 4.7222vw, 6.0000rem);
+  /* Festes 4-px-Raster für Tailwind-Utilities und kleine Innenmaße. */
   --ref-space-1: .25rem;
-  --ref-space-2: .5rem;
-  --ref-space-3: .75rem;
-  --ref-space-4: 1rem;
-  --ref-space-6: 1.5rem;
-  --ref-space-8: 2rem;
-  --ref-space-12: 3rem;
-  --ref-space-16: 4rem;
 
-  /* Begrenzte Fluidität, linear zwischen 360 und 1240 CSS-px bei
-     16-px-Browserbasis. Wie Utopia: clamp + rem/vw, keine Abhängigkeit.
-     Nur Seitenkomposition: Dialogtitel, Messwerte und Feldabstände
-     verwenden diese Primitive ausdrücklich NICHT. */
-  --ref-fluid-page-title: clamp(1.75rem, 1.647727rem + .454545vw, 2rem);
-  --ref-fluid-page-inset: clamp(1rem, .590909rem + 1.818182vw, 2rem);
+  --ref-line: 1px;
+  --ref-line-focus: 2px;
+  --ref-radius-control: 8px;
+  --ref-radius-card: 12px;
+  --ref-duration-fold: 220ms;
+  --ref-duration-thumb: 180ms;
+  --ref-ease: cubic-bezier(.2, 0, 0, 1);
 
-  /* Primitive Geometrie/Motion aus Variante A. Konturen in px bleiben
-     unabhängig von der Schriftgröße klar; Höhen sind nur Mindesthöhen. */
-  --ref-line-regular: 2px;
-  --ref-line-strong: 3px;
-  --ref-radius-field: 10px;
-  --ref-radius-surface: 24px;
-  --ref-depth-button: 4px;
-  --ref-duration-press: 70ms;
-  --ref-duration-release: 110ms;
-  --ref-ease-press: cubic-bezier(.16, 1, .3, 1);
-
-  /* Semantic Colors: Bedeutung, unabhängig von einzelnen Komponenten. */
-  --sys-color-content-primary: var(--ref-color-ink-700);
-  --sys-color-content-primary-hover: var(--ref-color-ink-800);
-  --sys-color-content-secondary: var(--ref-color-ink-600);
-  --sys-color-content-secondary-hover: var(--ref-color-ink-700);
-  --sys-color-content-tertiary: var(--ref-color-ink-500);
-  --sys-color-content-visited: var(--ref-color-violet-700);
-  --sys-color-content-on-knockout: var(--ref-color-white);
-  --sys-color-content-disabled: var(--sys-color-content-secondary);
-  --sys-color-background-default: var(--ref-color-cream-200);
-  --sys-color-background-default-hover: var(--ref-color-cream-100);
-  --sys-color-background-surface-1: var(--ref-color-cream-100);
-  --sys-color-background-surface-1-hover: var(--ref-color-white);
-  --sys-color-background-surface-2: var(--ref-color-cream-50);
-  --sys-color-background-surface-2-hover: var(--ref-color-white);
-  --sys-color-background-disabled: var(--ref-color-neutral-100);
+  /* Bedeutung, unabhängig von einzelnen Komponenten. */
+  --sys-color-content-primary: var(--ref-color-ink);
+  --sys-color-content-primary-hover: var(--ref-color-ink-soft);
+  --sys-color-content-secondary: var(--ref-color-gray);
+  --sys-color-content-secondary-hover: var(--ref-color-ink);
+  --sys-color-content-tertiary: var(--ref-color-gray);
+  --sys-color-content-on-knockout: var(--ref-color-ground);
+  --sys-color-content-disabled: var(--ref-color-gray);
+  --sys-color-content-negative: var(--ref-color-orange); /* reicht nicht: Nachzahlung */
+  --sys-color-content-positive: var(--ref-color-blue); /* kommt was zurück: Erstattung */
+  --sys-color-background-default: var(--ref-color-ground);
+  --sys-color-background-surface-1: var(--ref-color-white);
+  --sys-color-background-surface-1-hover: var(--ref-color-ground);
+  --sys-color-background-surface-2: var(--ref-color-white);
+  --sys-color-background-surface-2-hover: var(--ref-color-fill);
+  --sys-color-background-track: var(--ref-color-line);
+  --sys-color-background-disabled: var(--ref-color-fill);
   --sys-color-background-transparent: var(--ref-color-transparent);
-  --sys-color-border-default: var(--ref-color-ink-700);
-  --sys-color-border-default-hover: var(--ref-color-ink-800);
-  --sys-color-border-weak: var(--ref-color-neutral-300);
-  --sys-color-border-knockout: var(--ref-color-white);
-  --sys-color-focus: var(--ref-color-ink-700);
-  --sys-color-background-accent: var(--ref-color-orange-500);
-  --sys-color-background-accent-hover: var(--ref-color-orange-400);
-  --sys-color-background-accent-active: var(--ref-color-orange-600);
-  --sys-color-content-on-accent: var(--ref-color-ink-800);
-  --sys-color-background-highlight: var(--ref-color-neutral-200);
+  --sys-color-border-default: var(--ref-color-line);
+  --sys-color-border-default-hover: var(--ref-color-gray-light);
+  --sys-color-border-weak: var(--ref-color-line);
+  --sys-color-focus: var(--ref-color-blue);
+  --sys-color-background-accent: var(--ref-color-ink);
+  --sys-color-background-accent-hover: var(--ref-color-ink-soft);
+  --sys-color-background-accent-active: var(--ref-color-ink);
+  --sys-color-content-on-accent: var(--ref-color-ground);
+  --sys-color-background-highlight: var(--ref-color-fill);
   --sys-color-overlay: var(--ref-color-overlay);
-  --sys-color-content-utility-error: var(--ref-color-red-700);
-  --sys-color-background-utility-error: var(--ref-color-red-50);
-  --sys-color-background-utility-error-knockout: var(--ref-color-red-700);
-  --sys-color-border-utility-error: var(--ref-color-red-700);
-  --sys-color-content-utility-warning: var(--ref-color-amber-800);
-  --sys-color-background-utility-warning: var(--ref-color-amber-50);
-  --sys-color-background-utility-warning-knockout: var(--ref-color-amber-800);
-  --sys-color-border-utility-warning: var(--ref-color-amber-800);
-  --sys-color-content-utility-success: var(--ref-color-green-700);
-  --sys-color-background-utility-success: var(--ref-color-green-50);
-  --sys-color-background-utility-success-knockout: var(--ref-color-green-700);
-  --sys-color-border-utility-success: var(--ref-color-green-700);
-  --sys-color-content-utility-info: var(--ref-color-blue-700);
-  --sys-color-background-utility-info: var(--ref-color-blue-50);
-  --sys-color-background-utility-info-knockout: var(--ref-color-blue-700);
-  --sys-color-border-utility-info: var(--ref-color-blue-700);
-  --sys-color-chart-actual: var(--sys-color-content-primary);
-  --sys-color-chart-projected: var(--sys-color-content-secondary);
-  --sys-color-chart-target: var(--sys-color-content-primary);
-  --sys-shadow-popover: 0 .5rem 1rem var(--ref-color-shadow);
+  /* Fehler teilen Orange mit der Nachzahlung. Für Erfolg gibt es noch keine
+     Farbregel (DESIGN.md, Offen), deshalb neutral. */
+  --sys-color-content-utility-error: var(--ref-color-orange);
+  --sys-color-border-utility-error: var(--ref-color-orange);
+  --sys-color-content-utility-success: var(--ref-color-ink);
+  --sys-color-chart-actual: var(--ref-color-ink);
+  --sys-color-chart-payments: var(--ref-color-gray);
+  --sys-shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  --sys-shadow-popover: 0 1px 2px rgb(0 0 0 / .05);
 
-  /* Semantische Typorollen als vollständige CSS-font-Shorthands.
-     Aussehen ist unabhängig vom semantischen HTML-Level.
-     Zusätzliche Farbrolle im Kontext wählen; Überschriften/Text = content-primary,
-     Erläuterung/Metadaten = content-secondary, Fehler = content-utility-error. */
-  --sys-font-body: var(--ref-font-weight-regular) var(--ref-font-size-300)/var(--ref-leading-body) var(--ref-font-family);
-  --sys-font-support: var(--ref-font-weight-regular) var(--ref-font-size-200)/var(--ref-leading-body) var(--ref-font-family);
-  --sys-font-meta: var(--ref-font-weight-regular) var(--ref-font-size-100)/var(--ref-leading-body) var(--ref-font-family);
-  --sys-font-label: var(--ref-font-weight-bold) var(--ref-font-size-300)/var(--ref-leading-control) var(--ref-font-family);
-  --sys-font-control: var(--ref-font-weight-semibold) var(--ref-font-size-300)/var(--ref-leading-control) var(--ref-font-family);
-  --sys-font-section: var(--ref-font-weight-bold) var(--ref-font-size-400)/var(--ref-leading-heading) var(--ref-font-family);
-  --sys-font-page-title: var(--ref-font-weight-bold) var(--ref-fluid-page-title)/var(--ref-leading-heading) var(--ref-font-family);
-  --sys-font-title: var(--ref-font-weight-bold) var(--ref-font-size-500)/var(--ref-leading-heading) var(--ref-font-family);
-  --sys-reading-size: var(--ref-font-size-600);
-  --sys-font-reading: var(--ref-font-weight-semibold) var(--sys-reading-size)/var(--ref-leading-reading) var(--ref-font-family);
+  /* Typorollen als vollständige font-Shorthands, unabhängig vom HTML-Level.
+     Hervorgehoben wird mit Größe oder Grau, nicht mit Fett. */
+  --sys-font-body: var(--ref-font-weight-regular) var(--ref-step-0)/var(--ref-leading-body) var(--ref-font-family);
+  --sys-font-support: var(--sys-font-body);
+  --sys-font-meta: var(--ref-font-weight-regular) var(--ref-step--1)/1.3 var(--ref-font-family);
+  --sys-font-label: var(--sys-font-body);
+  --sys-font-control: var(--ref-font-weight-regular) var(--ref-step-0)/var(--ref-leading-control) var(--ref-font-family);
+  /* Safari auf dem iPhone zoomt in Eingaben unter 16 px hinein. */
+  --sys-font-input: var(--ref-font-weight-regular) max(1rem, var(--ref-step-0))/var(--ref-leading-control) var(--ref-font-family);
+  --sys-font-section: var(--ref-font-weight-medium) var(--ref-step-0)/var(--ref-leading-body) var(--ref-font-family);
+  --sys-font-title: var(--ref-font-weight-medium) var(--ref-step-2)/1.25 var(--ref-font-family);
+  --sys-font-page-title: var(--ref-font-weight-medium) var(--ref-step-3)/1.25 var(--ref-font-family);
+  --sys-font-figure: var(--ref-font-weight-medium) var(--ref-step-6)/var(--ref-leading-figure) var(--ref-font-family);
+  --sys-tracking-body: -.005em;
+  --sys-tracking-title: -.02em;
+  --sys-tracking-figure: -.035em;
   --sys-numeric-variant: lining-nums tabular-nums;
 
-  /* Semantische Abstände: Beziehungen statt Komponentenverzeichnis.
-     group = eng Zusammengehöriges, field = vollständige Feldgruppen,
-     section = voneinander getrennte Bereiche; inset = Containerpolster. */
-  --sys-gap-inline: var(--ref-space-2); /* Icon/Text, Zahl/Einheit: 8 */
-  --sys-gap-label: var(--ref-space-2); /* Label/Eingabe: 8 */
-  --sys-gap-group: var(--ref-space-3); /* Zusammengehöriges: 12 */
-  --sys-gap-field: var(--ref-space-6); /* Feldgruppen: 24 */
-  --sys-gap-section: var(--ref-space-8); /* Abschnitte: 32 */
-  --sys-gap-region: var(--ref-space-12); /* Größere Bereiche: 48 */
-  --sys-inset-page: var(--ref-fluid-page-inset); /* Nur äußere Seite: 16–32 */
-  --sys-inset-surface: var(--ref-space-6); /* Mobil: 24 */
-  --sys-inset-control-inline: var(--ref-space-4); /* 16 */
-  --sys-inset-control-block: var(--ref-space-3); /* 12 */
+  /* Abstände: group = eng Zusammengehöriges, field = Feldgruppen,
+     section/region = getrennte Bereiche; inset = Containerpolster. */
+  --sys-gap-tight: var(--ref-space-3xs);
+  --sys-gap-inline: var(--ref-space-2xs);
+  --sys-gap-label: var(--ref-space-2xs);
+  --sys-gap-group: var(--ref-space-xs);
+  --sys-gap-item: var(--ref-space-s);
+  --sys-gap-field: var(--ref-space-m);
+  --sys-gap-section: var(--ref-space-l);
+  --sys-gap-region: var(--ref-space-l-2xl);
+  --sys-inset-page: var(--ref-space-s-l);
+  --sys-inset-surface: var(--ref-space-s-m);
+  --sys-inset-control-inline: var(--ref-space-s);
+  --sys-inset-control-block: .625rem;
 
-  --sys-size-target-min: 2.75rem; /* 44 px: unser internes Mindestziel */
-  --sys-size-control-min: 3.5rem; /* 56 px: min-height, nie feste Höhe */
-  --sys-radius-control: var(--ref-radius-field);
-  --sys-radius-surface: var(--ref-radius-surface);
-  --sys-border-width: var(--ref-line-regular);
-  --sys-error-width: var(--ref-line-strong);
-  --sys-focus-width: var(--ref-line-strong);
-  --sys-focus-offset: var(--ref-space-1);
-  --sys-depth-action: var(--ref-depth-button);
-  --sys-duration-press: var(--ref-duration-press);
-  --sys-duration-release: var(--ref-duration-release);
-  --sys-ease-action: var(--ref-ease-press);
+  --sys-size-page: 65rem; /* 1040 px */
+  --sys-size-flow: 30rem; /* fokussierte Abläufe: 480 px */
+  --sys-size-target-min: 2.75rem; /* 44 px */
+  --sys-size-control-min: 2.75rem;
+  --sys-radius-control: var(--ref-radius-control);
+  --sys-radius-surface: var(--ref-radius-card);
+  --sys-border-width: var(--ref-line);
+  --sys-error-width: var(--ref-line);
+  --sys-focus-width: var(--ref-line-focus);
+  --sys-focus-offset: 3px;
+  --sys-duration-fold: var(--ref-duration-fold);
+  --sys-duration-thumb: var(--ref-duration-thumb);
+  --sys-ease: var(--ref-ease);
+
   /* Component Colors: background/content/border × base/hover/active/disabled. */
   --cmp-button-default-background: var(--sys-color-background-surface-1);
   --cmp-button-default-background-hover: var(--sys-color-background-surface-1-hover);
@@ -212,9 +181,9 @@
   --cmp-button-primary-content-hover: var(--sys-color-content-on-accent);
   --cmp-button-primary-content-active: var(--sys-color-content-on-accent);
   --cmp-button-primary-content-disabled: var(--sys-color-content-disabled);
-  --cmp-button-primary-border: var(--sys-color-border-default);
-  --cmp-button-primary-border-hover: var(--sys-color-border-default-hover);
-  --cmp-button-primary-border-active: var(--sys-color-border-default-hover);
+  --cmp-button-primary-border: var(--sys-color-background-accent);
+  --cmp-button-primary-border-hover: var(--sys-color-background-accent-hover);
+  --cmp-button-primary-border-active: var(--sys-color-background-accent-active);
   --cmp-button-primary-border-disabled: var(--sys-color-border-weak);
   --cmp-button-secondary-background: var(--sys-color-background-surface-2);
   --cmp-button-secondary-background-hover: var(--sys-color-background-surface-2-hover);
@@ -240,9 +209,9 @@
   --cmp-button-ghost-border-hover: var(--sys-color-background-transparent);
   --cmp-button-ghost-border-active: var(--sys-color-background-transparent);
   --cmp-button-ghost-border-disabled: var(--sys-color-border-weak);
-  --cmp-button-danger-background: var(--sys-color-background-utility-error);
+  --cmp-button-danger-background: var(--sys-color-background-surface-1);
   --cmp-button-danger-background-hover: var(--sys-color-background-surface-2-hover);
-  --cmp-button-danger-background-active: var(--sys-color-background-utility-error-knockout);
+  --cmp-button-danger-background-active: var(--sys-color-content-utility-error);
   --cmp-button-danger-background-disabled: var(--sys-color-background-disabled);
   --cmp-button-danger-content: var(--sys-color-content-utility-error);
   --cmp-button-danger-content-hover: var(--sys-color-content-utility-error);
@@ -266,22 +235,10 @@
   --cmp-link-default: var(--sys-color-content-primary);
   --cmp-link-hover: var(--sys-color-content-primary-hover);
   --cmp-link-active: var(--sys-color-content-secondary-hover);
-  --cmp-link-visited: var(--sys-color-content-visited);
+  --cmp-link-visited: var(--sys-color-content-primary);
 
 }
 
-/* Explizite Größenschritte: keine animierten oder fluiden Zählerziffern.
-   Die kompakte Stufe hält lange Werte am kleinen Display lesbar.
-   Der Umbruchpunkt ist Teil des Vorschlags, kein Token in Media Queries. */
-@media (max-width: 23.75rem) {
-  :root { --sys-reading-size: var(--ref-font-size-500); }
-}
-@media (min-width: 48rem) {
-  :root {
-    --sys-reading-size: var(--ref-font-size-700);
-    --sys-inset-surface: var(--ref-space-8);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  :root { --sys-duration-press: 0ms; --sys-duration-release: 0ms; }
+  :root { --sys-duration-fold: 0ms; --sys-duration-thumb: 0ms; }
 }

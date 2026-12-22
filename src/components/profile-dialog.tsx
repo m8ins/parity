@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { isMissingSession } from '@/lib/access';
+import { isConnectionError, isMissingSession } from '@/lib/access';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
@@ -30,6 +30,7 @@ export function ProfileDialog({ open: controlledOpen, onOpenChange: setControlle
     busy.current = true; setLoading(true);
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (isConnectionError(updateError)) throw updateError;
       if (updateError) setError(isMissingSession(updateError) ? 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an und versuche es dann noch einmal.' : 'Das Passwort konnte nicht geändert werden. Bitte versuche es erneut.');
       else { setMessage('Dein Passwort wurde geändert.'); setPassword(''); setConfirmPassword(''); }
     } catch { setError('Keine Verbindung möglich. Bitte versuche es erneut.'); }

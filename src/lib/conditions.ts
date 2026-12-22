@@ -38,8 +38,11 @@ export function conditionErrors(contract: Contract, rates: Rate[], date: string,
   }
   return errors;
 }
-export function nextCondition(rates: Rate[], date: string) {
-  return [...rates].filter(rate => rate.effective_from > date).sort((a, b) => a.effective_from.localeCompare(b.effective_from))[0];
+export function laterRates(rates: Rate[], date: string) {
+  return rates.filter(rate => rate.effective_from > date).sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+}
+export function nextCondition(rates: Rate[], date: string): Rate | undefined {
+  return laterRates(rates, date)[0];
 }
 export function conditionRange(contract: Contract, rates: Rate[], date: string) {
   const next = nextCondition(rates, date)?.effective_from;

@@ -6,32 +6,28 @@ import { ContractDetail } from '../contract-detail';
 import { Dashboard } from '../dashboard';
 import { DeleteMeterDialog } from '../DeleteMeterDialog';
 import { understandingFixture, UNDERSTANDING_AS_OF } from '@/lib/understanding-fixture';
-import type { User } from '@supabase/supabase-js';
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
-vi.mock('../contract-chart', () => ({ ContractChart: () => <div>Verbrauchsdiagramm</div> }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 const { meter, data } = understandingFixture('electricity');
 
 describe('Ergebnis finden und verwalten', () => {
-  it('führt aus dem sichtbaren Ergebnis zum tatsächlichen Zähler und Zeitraum, vor dem letzten Stand', () => {
-    const { container } = render(<ContractCard meter={meter} meterData={data} onUpdate={vi.fn()} onReadingAdded={vi.fn()} onDelete={vi.fn()} />);
-    const result = screen.getByRole('link', { name: /Voraussichtlich.*Nachzahlung.*Einschätzung ansehen/ });
-    expect(result).toHaveAttribute('href', `/meter/${meter.id}?period=${data.contracts[0].id}`);
-    expect(screen.getByRole('heading', { level: 2, name: meter.name })).toBeVisible();
-    expect(within(result).queryByRole('heading')).toBeNull();
-    expect(result.compareDocumentPosition(container.querySelector('.meter-reading-summary')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Stand erfassen' })).toBeVisible();
+  it('öffnet aus der Card den tatsächlichen Zähler und hält Saldo und Wort zusammen', () => {
+    render(<ContractCard meter={meter} meterData={data} asOf={UNDERSTANDING_AS_OF} />);
+    expect(within(screen.getByRole('heading', { level: 2, name: meter.name })).getByRole('link')).toHaveAttribute('href', `/meter/${meter.id}`);
+    expect(screen.getByText('62 €').parentElement).toHaveTextContent('62 € Nachzahlung');
+    expect(screen.getByText('bis 31. Dezember')).toBeVisible();
+    expect(screen.getByText('Abschlag 110 €')).toBeVisible();
   });
-  it('behält den Detailzugang ohne Abrechnungszeitraum statt einen ungültigen Zeitraum anzuhängen', () => {
-    render(<ContractCard meter={meter} meterData={{ contracts: [], readings: [], ratesByContract: {} }} onUpdate={vi.fn()} onReadingAdded={vi.fn()} onDelete={vi.fn()} />);
-    expect(screen.getByRole('link', { name: /Für die Prognose fehlt.*Einschätzung ansehen/ })).toHaveAttribute('href', `/meter/${meter.id}`);
+  it('behält den Detailzugang ohne Abrechnungszeitraum', () => {
+    render(<ContractCard meter={meter} meterData={{ contracts: [], readings: [], ratesByContract: {} }} />);
+    expect(screen.getByText('Kein Abrechnungsjahr')).toBeVisible();
+    expect(screen.getByRole('link', { name: meter.name })).toHaveAttribute('href', `/meter/${meter.id}`);
   });
-  it('öffnet aus der kompakten Hinzufügen-Aktion weiterhin die geschützte Einrichtung', async () => {
-    render(<Dashboard user={{ id: meter.user_id } as User} initialMeters={[meter]} initialData={{ [meter.id]: data }} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Zähler hinzufügen' }));
-    expect(await screen.findByRole('dialog', { name: 'Zähler einrichten' })).toBeVisible();
-    expect(screen.getByLabelText('Name', { exact: true })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Weiter' })).toBeEnabled();
+  it('führt mit und ohne Zähler zur Einrichtung', () => {
+    const { rerender } = render(<Dashboard meters={[meter]} data={{ [meter.id]: data }} />);
+    expect(screen.getByRole('link', { name: 'Zähler hinzufügen' })).toHaveAttribute('href', '/zaehler-hinzufuegen');
+    rerender(<Dashboard meters={[]} data={{}} />);
+    expect(screen.getByRole('link', { name: 'Zähler hinzufügen' })).toHaveAttribute('href', '/zaehler-hinzufuegen');
   });
   it('hält Aufgabe und vollständigen langen Zählernamen im Löschdialog getrennt', () => {
     const longName = 'Strom im Keller und in der Einliegerwohnung mit einem sehr langen eindeutigen Namen';

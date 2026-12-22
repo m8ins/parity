@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useSwipeToClose } from "./swipe-to-close"
 
 function Dialog({
   ...props
@@ -50,11 +51,9 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  presentation = "default",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  presentation?: "default" | "reading"
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -62,24 +61,31 @@ function DialogContent({
       <DialogSurface
         data-slot="dialog-content"
         className={cn(
-          "parity-dialog fixed z-50 w-full outline-none",
-          presentation !== "reading" && "grid gap-6",
+          "parity-dialog fixed z-50 grid w-full gap-6 outline-none",
           className
         )}
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="parity-close absolute top-2 right-2 inline-flex items-center justify-center [&_svg]:size-4"
-          >
-            <XIcon />
-            <span className="sr-only">Schließen</span>
-          </DialogPrimitive.Close>
-        )}
+        {showCloseButton && <DialogCloseButton />}
       </DialogSurface>
     </DialogPortal>
+  )
+}
+
+// Its own component, so swiping is possible exactly as long as the button is there.
+function DialogCloseButton() {
+  const button = React.useRef<HTMLButtonElement>(null)
+  useSwipeToClose(button)
+  return (
+    <DialogPrimitive.Close
+      ref={button}
+      data-slot="dialog-close"
+      className="parity-close absolute top-2 right-2 inline-flex items-center justify-center [&_svg]:size-4"
+    >
+      <XIcon />
+      <span className="sr-only">Schließen</span>
+    </DialogPrimitive.Close>
   )
 }
 

@@ -1,165 +1,58 @@
-import { useRef, useState } from 'react';
-import { Meter, MeterData } from '@/lib/types';
-import { PeriodUnderstanding } from './PeriodUnderstanding';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardFooter,
-} from '@/components/ui/card';
-import { RenameMeterDialog } from './RenameMeterDialog';
-import { DeleteMeterDialog } from './DeleteMeterDialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
-import { Plus, Zap, Flame, MoreHorizontal, Trash, Pencil } from 'lucide-react';
 import Link from 'next/link';
-import { ReadingDialog } from './reading-dialog';
-import { Reading } from '@/lib/types';
-import {
-  latestReading,
-  formatReading,
-  formatReadingDate,
-} from '@/lib/readings';
+import { Balance, BalanceAxis, BalanceChart } from './balance-chart';
+import { balanceWords, euro, longDay, periodOutcome, price, type PeriodOutcome } from '@/lib/outcome';
+import { activeRate } from '@/lib/calculations';
+import { costSeries } from '@/lib/payment-plan';
+import { localToday } from '@/lib/readings';
+import { settleAction } from '@/lib/settle-year';
+import type { Meter, MeterData, Rate } from '@/lib/types';
 
-interface ContractCardProps {
-  meter: Meter;
-  meterData: MeterData;
-  onUpdate: (meter: Meter) => void;
-  onReadingAdded: (meterId: string, reading: Reading) => void;
-  onDelete: (id: string) => void;
+function when({ state, lastDay, assumed }: PeriodOutcome) {
+  if (state === 'none') return null;
+  if (state === 'settled') return 'abgerechnet';
+  if (state === 'finished') return `seit ${longDay(lastDay)} vorbei`;
+  return `bis ${longDay(lastDay)}${assumed ? ', angenommen' : ''}`;
 }
 
-export function ContractCard({
-  meter,
-  meterData,
-  onUpdate,
-  onReadingAdded,
-  onDelete,
-}: ContractCardProps) {
-  const [confirmation, setConfirmation] = useState('');
-  const lastReading = latestReading(meterData.readings);
-  const isGas = meter.type === 'gas';
-  const Icon = isGas ? Flame : Zap;
+function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rates: Rate[]; today: string; action: ReturnType<typeof settleAction> }) {
+  const { state, plan, projection, hint } = outcome;
+  if (state === 'none') return null;
+  const forecast = projection?.difference != null && !hint ? balanceWords(projection.difference) : null;
+  if (action && (state === 'finished' || state === 'settled')) return <div className="meter-card-foot">
+    <span>{state === 'settled' ? 'Kein laufendes Jahr' : forecast ? `Prognose ${forecast.amount} ${forecast.word}` : 'Keine Prognose'}</span>
+    <Link className="meter-card-action" href={action.href}>{action.label}</Link>
+  </div>;
+  const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
+  if (abschlag === undefined) return null;
+  const drop = plan?.recommended != null && plan.recommended <= plan.recorded ? plan.later.find(rate => rate.abschlag < plan.recorded) : undefined;
+  return <div className="meter-card-foot">
+    <span>Abschlag {plan?.upcoming != null ? `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}` : price(abschlag)}</span>
+    {plan?.recommended != null
+      ? <span className="meter-card-advice">{drop ? `ab ${longDay(drop.from)} zu niedrig` : `${euro(plan.recommended)} empfohlen`}</span>
+      : outcome.balance !== null && Math.round(outcome.balance) >= 0 && state === 'forecast' && <span>reicht</span>}
+    {state === 'forecast' && !plan && Math.round(outcome.balance!) < 0 && <span>zu spät zum Anpassen</span>}
+  </div>;
+}
 
-  const { contracts, ratesByContract, readings } = meterData;
-
-  const selectedContract = contracts[0] ?? null;
-  const rates = selectedContract
-    ? (ratesByContract[selectedContract.id] ?? [])
-    : [];
-
-  const [isRenaming, setIsRenaming] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const nextDialog = useRef<'rename' | 'delete' | null>(null);
-
-  return (
-    <>
-      {isRenaming && <RenameMeterDialog meter={meter} open onOpenChange={setIsRenaming} onSaved={onUpdate} returnFocus={() => menuButton.current?.focus()} />}
-      {isDeleting && <DeleteMeterDialog meter={meter} open onOpenChange={setIsDeleting} onDeleted={() => onDelete(meter.id)} returnFocus={() => menuButton.current?.focus()} />}
-      <Card
-        className="meter-card flex min-w-0 flex-col border-2 border-foreground shadow-none"
-        data-meter-id={meter.id}
-      >
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div className="flex min-w-0 flex-row items-center gap-2">
-            <Icon className={`h-4 w-4 text-foreground`} />
-            <h2 className="meter-card-title">
-              <Link href={`/meter/${meter.id}`} className="meter-name-link">
-                {meter.name}
-              </Link>
-            </h2>
-          </div>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                ref={menuButton}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${meter.name} verwalten`}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onCloseAutoFocus={event => {
-              const next = nextDialog.current;
-              if (!next) return;
-              event.preventDefault();
-              nextDialog.current = null;
-              // Let the menu finish focus/pointer cleanup before mounting a dialog.
-              requestAnimationFrame(() => next === 'rename' ? setIsRenaming(true) : setIsDeleting(true));
-            }}>
-              <DropdownMenuItem
-                onSelect={() => {
-                  nextDialog.current = 'rename';
-                }}
-              >
-                <Pencil className="mr-2 h-4 w-4" />
-                Umbenennen
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => { nextDialog.current = 'delete'; }}
-                variant="destructive"
-              >
-                <Trash className="mr-2 h-4 w-4" />
-                Entfernen
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </CardHeader>
-        <CardContent className="meter-card-content flex-1 min-w-0">
-          <PeriodUnderstanding meter={meter} contract={selectedContract} readings={readings} rates={rates} compact detailsHref={`/meter/${meter.id}${selectedContract ? `?period=${selectedContract.id}` : ''}`} />
-          <div className="meter-reading-summary">
-            <p>Letzter Stand:</p>
-            {lastReading ? (
-              <>
-                <strong
-                  className="meter-reading-number numeric"
-                  tabIndex={0}
-                  aria-label={`Letzter Zählerstand ${formatReading(lastReading.value)} ${isGas ? 'm³' : 'kWh'}`}
-                >
-                  {formatReading(lastReading.value)}{' '}
-                  <small>{isGas ? 'm³' : 'kWh'}</small>
-                </strong>
-                <p>
-                  Abgelesen am{' '}
-                  <time dateTime={lastReading.date}>
-                    {formatReadingDate(lastReading.date)}
-                  </time>
-                </p>
-              </>
-            ) : (
-              <p>Noch keine Ablesung vorhanden.</p>
-            )}
-            <div role="status" className="meter-confirmation">
-              {confirmation}
-            </div>
-          </div>
-        </CardContent>
-        <CardFooter className="flex gap-2">
-          <ReadingDialog
-            meterId={meter.id} userId={meter.user_id}
-            meterName={meter.name}
-            meterType={meter.type}
-            lastReading={lastReading}
-            onSuccess={(reading) => {
-              onReadingAdded(meter.id, reading);
-              setConfirmation(
-                `Gespeichert: ${formatReading(reading.value)} ${isGas ? 'm³' : 'kWh'} am ${formatReadingDate(reading.date)}.`,
-              );
-            }}
-          >
-            <Button className="parity-button flex-1">
-              <Plus className="mr-2 h-4 w-4" /> Stand erfassen
-            </Button>
-          </ReadingDialog>
-        </CardFooter>
-      </Card>
-    </>
-  );
+export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterData: MeterData; asOf?: string }) {
+  const today = asOf ?? localToday();
+  const contract = meterData.contracts[0] ?? null;
+  const rates = contract ? meterData.ratesByContract[contract.id] ?? [] : [];
+  const outcome = periodOutcome(meter, contract, meterData.readings, rates, today);
+  const { state, balance, hint, projection } = outcome;
+  const series = state === 'forecast' && projection ? costSeries(projection) : null;
+  return <section className="meter-card" data-meter-id={meter.id}>
+    <div className="meter-card-head">
+      <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>
+      <span>{when(outcome)}</span>
+    </div>
+    {state === 'finished' ? <p>Ist die Abrechnung da?</p>
+      : balance !== null ? <p className="balance"><Balance value={balance} /></p>
+        : <p>{hint?.title}</p>}
+    {series && <>
+      <div className="meter-card-axis"><BalanceAxis balance={balance!} cost={projection!.projectedYearlyCost!} /></div>
+      <div className="meter-card-chart"><BalanceChart series={series} covered={projection!.currentYearlyPayment!} /></div>
+    </>}
+    <Footer outcome={outcome} rates={rates} today={today} action={settleAction(contract, meterData.contracts, today)} />
+  </section>;
 }

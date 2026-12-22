@@ -5,7 +5,7 @@ import { ContractDetail } from '../contract-detail';
 import { understandingFixture } from '@/lib/understanding-fixture';
 
 const { rpc, refresh } = vi.hoisted(() => ({ rpc: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh, push: vi.fn() }) }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc }) }));
 
 const fixture = understandingFixture('electricity');
@@ -13,7 +13,7 @@ const period = fixture.data.contracts[0];
 async function edit() {
   const user = userEvent.setup();
   render(<ContractDetail initialMeter={fixture.meter} initialData={fixture.data} />);
-  await user.click(screen.getByRole('tab', { name: 'Verwalten' }));
+  await user.click(screen.getByRole('button', { name: 'Abrechnungsjahr verwalten' }));
   await user.click(screen.getByRole('button', { name: 'Details bearbeiten' }));
   await user.clear(screen.getByLabelText('Anbieter', { exact: true }));
   await user.type(screen.getByLabelText('Anbieter', { exact: true }), 'Neuer Anbieter');
@@ -44,13 +44,13 @@ describe('Period details writes', () => {
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
     expect(refresh).toHaveBeenCalledOnce();
   });
-  it('keeps an unavailable-RPC error beside the form and hides it on other tabs', async () => {
+  it('keeps an unavailable-RPC error beside the form and hides it on other views', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
     const user = await edit();
     await user.click(screen.getByRole('button', { name: 'Details speichern' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Speicherung ist derzeit nicht verfügbar');
     expect(screen.getByLabelText('Anbieter', { exact: true })).toHaveValue('Neuer Anbieter');
-    await user.click(screen.getByRole('tab', { name: 'Verstehen' }));
+    await user.click(screen.getByRole('button', { name: fixture.meter.name }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
   });

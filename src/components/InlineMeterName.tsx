@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Check, Flame, X, Zap } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MeterManagementError, renameMeter } from '@/lib/meter-management';
 import type { Meter } from '@/lib/types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { useUnloadGuard } from './use-unload-guard';
 
 export function InlineMeterName({ meter, editing, onEditingChange, onSaved, triggerRef }: {
   meter: Meter; editing: boolean; onEditingChange: (editing: boolean) => void; onSaved: (meter: Meter) => void; triggerRef: RefObject<HTMLButtonElement | null>;
@@ -19,12 +20,7 @@ export function InlineMeterName({ meter, editing, onEditingChange, onSaved, trig
   useEffect(() => {
     if (editing) { input.current?.focus(); input.current?.select(); }
   }, [editing]);
-  useEffect(() => {
-    if (!editing || name === meter.name) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [editing, name, meter.name]);
+  useUnloadGuard(editing && name !== meter.name);
   function close() {
     if (busy.current) return;
     onEditingChange(false); setError('');
@@ -43,9 +39,7 @@ export function InlineMeterName({ meter, editing, onEditingChange, onSaved, trig
       setError(cause instanceof MeterManagementError ? cause.message : 'Der Name konnte nicht gespeichert werden. Bitte versuche es erneut.');
     } finally { busy.current = false; setPending(false); }
   }
-  const TypeIcon = meter.type === 'gas' ? Flame : Zap;
   return <div className="detail-name">
-    <TypeIcon className="detail-type-icon" aria-label={meter.type === 'gas' ? 'Gas' : 'Strom'} />
     <h1 aria-label={meter.name} className={editing ? 'sr-only' : undefined}>
       {editing ? meter.name : <button ref={triggerRef} className="detail-name-trigger" aria-label={`${meter.name} umbenennen`} onClick={() => { setName(meter.name); setError(''); onEditingChange(true); }}>{meter.name}</button>}
     </h1>

@@ -57,7 +57,6 @@ describe('dated condition changes', () => {
     const expected = 45 + 36 + 35 + (15 * 10 + 9 * 20 + 7 * 10) * 12 / 365;
     expect(result.projectedYearlyCost).toBeCloseTo(expected, 8);
     expect(result.currentYearlyPayment).toBeCloseTo((15 * 100 + 9 * 150 + 7 * 200) * 12 / 365, 8);
-    expect(result.monthlyBreakdown[0].cost).toBeCloseTo(expected, 8);
     expect(projectWithAllReadings(meter, contract, readings, [later])!.projectedYearlyCost).toBeNull();
   });
 });

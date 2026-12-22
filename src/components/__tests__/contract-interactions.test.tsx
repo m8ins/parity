@@ -3,9 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { Dashboard } from '../dashboard';
 import { ContractDetail } from '../contract-detail';
 import type { Meter, Contract, Rate, MeterData } from '@/lib/types';
-import type { User } from '@supabase/supabase-js';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), back: vi.fn() }),
 }));
 
@@ -56,9 +55,8 @@ describe('Meter Interactions', () => {
 
             render(
                 <Dashboard
-                    user={{ id: 'u1' } as User}
-                    initialMeters={initialMeters}
-                    initialData={initialData}
+                    meters={initialMeters}
+                    data={initialData}
                 />
             );
 
@@ -67,7 +65,7 @@ describe('Meter Interactions', () => {
     });
 
     describe('Meter Detail', () => {
-        it('renders meter name and type', async () => {
+        it('renders the meter name as page title', async () => {
             const meter: Meter = {
                 id: 'm1',
                 user_id: 'u1',
@@ -105,8 +103,7 @@ describe('Meter Interactions', () => {
                 />
             );
 
-            await screen.findByText('Gas Zähler');
-            expect(screen.getByLabelText('Gas')).toBeInTheDocument();
+            expect(await screen.findByRole('heading', { level: 1, name: 'Gas Zähler' })).toBeVisible();
         });
     });
 });

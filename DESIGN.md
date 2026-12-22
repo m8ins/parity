@@ -50,7 +50,7 @@ components:
 
 # Design System: Parity
 
-> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Der Code in `src/` zeigt noch das alte Design. Was dort implementiert ist und welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
+> **Stand 22.12.2026:** Dieses Dokument ist die Vorgabe für alle neue Arbeit. Auf dem Branch `redesign` ist es umgesetzt, mit den Werten in `src/app/foundation.tokens.css`. Welche Verhaltensregeln weiter gelten, steht in [`docs/design-bestand.md`](docs/design-bestand.md).
 >
 > Visuelle Fassung: [Parity Brand Guidelines](https://claude.ai/artifact/PKta2mgQrakFfwkASDGMAc)
 
@@ -58,7 +58,7 @@ components:
 
 **„Am Ende lieber was zurück.“** Parity warnt früh, wenn der Abschlag nicht reicht. Kommt am Ende etwas zurück, umso besser. Eine Nachzahlung ist schlimmer als eine Erstattung, und genau so behandelt die App beides: Sie warnt vor der einen und drängt bei der anderen nicht zum Senken des Abschlags.
 
-- **Außen laut, innen ruhig.** App-Icon und Login sind gelb. Die App selbst ist neutral.
+- **Außen laut, innen ruhig.** Gelb ist nur das App-Icon. Es steht auf dem Homescreen und über dem Login, alles andere ist neutral.
 - **Ein Ding ist groß.** Die große Zahl ist der Saldo, eine pro Zähler. Alles andere tritt zurück.
 - **Wenig Text.** Was sich aus Zahl und Wort ergibt, wird nicht erklärt.
 
@@ -68,14 +68,14 @@ Farben werden in OKLCH definiert. Gelb, Orange und Blau haben dasselbe Chroma (0
 
 | Rolle | Wert | Verwendung |
 | --- | --- | --- |
-| Gelb | `oklch(88% 0.16 92)` | Nur App-Icon und Login, immer mit Schwarz. Hex für Icon-Dateien: `#fdd343` |
+| Gelb | `oklch(88% 0.16 92)` | Nur im App-Icon, immer mit Schwarz. Der Login zeigt das Icon, aber keine gelbe Fläche. Hex für Icon-Dateien: `#fdd343` |
 | Schwarz | `oklch(20.5% 0 0)` | Text, Hauptbutton |
 | Grau | `oklch(52% 0 0)` | Nebensächliches |
 | Linie | `oklch(92.5% 0 0)` | Trennt und umrandet |
 | Grund | `oklch(98.5% 0 0)` | Hintergrund |
-| Weiß | `oklch(100% 0 0)` | Cards und Eingaben |
-| Orange | `oklch(55% 0.16 40)` | Es reicht nicht: Nachzahlung oder Fehler |
-| Blau | `oklch(55% 0.16 260)` | Es kommt was zurück: Erstattung. Auch Fokusrahmen |
+| Weiß | `oklch(100% 0 0)` | Cards, Eingaben und Top Bar |
+| Orange | `oklch(55% 0.16 40)` | Es reicht nicht: Betrag der Nachzahlung oder Fehler |
+| Blau | `oklch(55% 0.16 260)` | Es kommt was zurück: Betrag der Erstattung. Auch Fokusrahmen |
 
 - Gelb kommt in der App nicht vor, sonst konkurriert es mit Orange und Blau.
 - Farbe steht nie allein. Das Wort „Nachzahlung“ oder „Erstattung“ ist immer dabei.
@@ -103,7 +103,7 @@ Schrift und Abstände sind fluid nach [Utopia](https://utopia.fyi), von 360 bis 
 - **Abstände:** Basis 15 auf 16 px, mal 0,25 / 0,5 / 0,75 / 1 / 1,5 / 2 / 3 / 4 / 6 (`3xs` bis `3xl`).
 - **Wachstum** entsteht über Abstandspaare. `l-2xl` wächst zum Beispiel von 30 auf 64 px, während der Text fast gleich bleibt.
 
-Eine feste Top Bar enthält die Wortmarke (führt zur Übersicht), „Ablesen“ und den Account. Es gibt keine Sidebar. Zurück ist ein Link direkt über dem Seitentitel.
+Eine feste Top Bar enthält die Wortmarke (führt zur Übersicht), „Ablesen“ und den Account. Sie ist weiß wie die Cards, mit feiner Linie darunter und ohne Schatten. Es gibt keine Sidebar. Zurück ist ein Link direkt über dem Seitentitel.
 
 ## Elevation & Depth
 
@@ -128,7 +128,10 @@ Zwei gleich große Balken, Kosten und Abschläge. Das Verhältnis ist 18 breit, 
 
 - **Hauptbutton:** schwarz mit hellem Text, höchstens einer pro Screen.
 - **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter abgetrennt der Abschlag. Reicht er, steht dort nur „reicht“. Reicht er nicht, steht daneben der Abschlag, mit dem das Jahr auf ±0 endet („115 € empfohlen“).
-- **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, gespeichert wird einmal am Ende.
+- **Login:** App-Icon (64 px), Titel, ein Feld, ein Button, ohne Top Bar. Der Code per E-Mail ist der Standard, das Passwort ein leiser Link darunter.
+- **Saldo:** nur die große Zahl ist farbig, das Wort daneben bleibt schwarz. „Ausgeglichen“ und Zustände ohne Prognose sind neutral.
+- **Diagramm:** die Kosten als Kurve, gemessen durchgezogen, geschätzt gepunktet. Die Abschläge sind eine feine waagerechte Linie („Abschläge decken 936 €“). Endet die Kurve darunter, kommt Geld zurück. Beschriftet wird direkt an den Linien.
+- **Ablesen:** eine Liste aller Zähler. Der angetippte klappt auf, zugeklappte sagen „Stand eintragen“. Gespeichert wird einmal am Ende, der Button nennt die Anzahl („1 von 4 Ständen speichern“).
 
 Dialoge, Fokus, Fehlerzustände und Speichern folgen den Verhaltensregeln in [`docs/design-bestand.md`](docs/design-bestand.md).
 
@@ -160,6 +163,5 @@ Don't:
 
 ## Offen
 
-- **Tokens:** `src/app/foundation.tokens.css` enthält noch die alten Werte. Nach der Umstellung ist wieder diese Datei die einzige Quelle für Werte.
 - **Dunkles Design:** nicht entworfen, es gilt nur Hell.
 - **Löschen und Speichererfolg:** haben noch keine eigene Farbregel.

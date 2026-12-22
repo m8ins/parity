@@ -1,31 +1,37 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { activeRate, periodEnd } from '@/lib/calculations';
-import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionPayload, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionErrors, conditionFields, conditionPayload, conditionRange, conditionValues, deletionEffect, nextCondition, type ConditionOperation, type ConditionRevision, type ConditionValues } from '@/lib/conditions';
+import { conditionStorageKey, sendConditionDraft, type ConditionDraft } from '@/lib/condition-request';
 import { periodIsFinished } from '@/lib/billing-period';
-import { localToday, setupNumber } from '@/lib/meter-setup';
+import { setupNumber } from '@/lib/meter-setup';
+import { formatPeriodLabel } from '@/lib/contracts';
 import { formatDate } from '@/lib/date-utils';
+import type { LeaveGuard } from '@/lib/meter-view';
 import { formatReading } from '@/lib/readings';
 import { createClient } from '@/lib/supabase/client';
 import type { Contract, Rate } from '@/lib/types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './ui/input-group';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
+import { useUnloadGuard } from './use-unload-guard';
 
-type Draft = { requestId: string; payload: ConditionPayload; values: ConditionValues };
+type Draft = ConditionDraft;
 const conditionNumber = (value: number, unit: string) => unit.startsWith('€') ? value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatReading(value);
 const dateLabel = (date: string) => formatDate(date, 'de-DE');
 const dayBefore = (date: string) => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
 
-export function RateHistory({ contract, initialData: rates, isGas, userId, onChange, onUnderstand, asOf }: {
-  contract: Contract; initialData: Rate[]; isGas: boolean; userId: string;
-  onChange: (rates: Rate[]) => void; onUnderstand: () => void; asOf?: string;
-}) {
-  const today = asOf ?? localToday();
+type RateHistoryProps = {
+  contract: Contract; rates: Rate[]; isGas: boolean; userId: string; today: string;
+  leaveGuard: RefObject<LeaveGuard | null>; onChange: (rates: Rate[]) => void; /** Closes the dialog. */ onLeave: () => void;
+};
+
+/** Mounted only while the dialog is open. Editing replaces the list, never opens a second dialog. */
+function RateHistory({ contract, rates, isGas, userId, today, leaveGuard, onChange, onLeave }: RateHistoryProps) {
   const defaultDate = today < contract.period_start ? contract.period_start : contract.period_end && today >= contract.period_end ? dayBefore(contract.period_end!) : today;
-  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [step, setStep] = useState<'edit' | 'review' | 'success'>('edit');
   const [operation, setOperation] = useState<ConditionOperation>('create');
   const [target, setTarget] = useState<Rate>();
@@ -39,7 +45,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmClose, setConfirmClose] = useState<'list' | 'dialog' | null>(null);
   const [pendingDate, setPendingDate] = useState('');
   const [revisions, setRevisions] = useState<ConditionRevision[]>([]);
   const [revisionError, setRevisionError] = useState('');
@@ -50,7 +56,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const prefix = useId();
-  const storageKey = `parity:conditions:${userId}:${contract.id}`;
+  const storageKey = conditionStorageKey(userId, contract.id);
   const fields = conditionFields.filter(field => isGas || field.key !== 'umrechnungsfaktor');
   const dirty = fields.some(({ key }) => values[key] !== baseline[key]) || date !== (target?.effective_from ?? defaultDate);
   const current = activeRate(rates, periodIsFinished(contract, today) ? dayBefore(contract.period_end!) : today);
@@ -59,16 +65,17 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
   const duplicateDates = [...new Set(rates.filter((rate, index) => rates.some((other, otherIndex) => index !== otherIndex && other.effective_from === rate.effective_from)).map(rate => rate.effective_from))];
 
   useEffect(() => {
-    if (!open) return;
+    if (!editing) return;
     const frame = requestAnimationFrame(() => heading.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [open, step, confirmClose, pendingDate]);
-  useEffect(() => {
-    if (!open || step === 'success' || !(dirty || uncertain || busy)) return;
-    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', protect);
-    return () => window.removeEventListener('beforeunload', protect);
-  }, [open, step, dirty, uncertain, busy]);
+  }, [editing, step, confirmClose, pendingDate]);
+  const unsaved = editing && step !== 'success' && (dirty || uncertain);
+  useUnloadGuard(unsaved || busy);
+  useImperativeHandle(leaveGuard, () => () => {
+    if (busy) return false;
+    if (unsaved) setConfirmClose('dialog');
+    return !unsaved;
+  }, [busy, unsaved]);
 
   function begin(event: React.MouseEvent<HTMLButtonElement>, op: ConditionOperation = 'create', rate?: Rate) {
     opener.current = event.currentTarget;
@@ -76,7 +83,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     const selectedDate = rate?.effective_from ?? defaultDate;
     const initial = conditionValues(rate ?? activeRate(rates, selectedDate));
     setDate(selectedDate); setSourceDate(selectedDate); setValues(initial); setBaseline(initial); setErrors({}); setError('');
-    setStep(op === 'delete' ? 'review' : 'edit'); setUncertain(false); setConflict(false); setConfirmClose(false); setPendingDate(''); setStorageReadable(true); request.current = null;
+    setStep(op === 'delete' ? 'review' : 'edit'); setUncertain(false); setConflict(false); setConfirmClose(null); setPendingDate(''); setStorageReadable(true); request.current = null;
     try {
       const raw = sessionStorage.getItem(storageKey);
       if (raw) {
@@ -89,12 +96,16 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
         setError('Eine frühere Speicherung ist noch nicht bestätigt. Prüfe sie mit demselben Auftrag.');
       }
     } catch { setStorageReadable(false); setError('Der Wiederholschutz konnte nicht gelesen werden. Es wird nichts gesendet. Erlaube Sitzungsspeicher und öffne die Bearbeitung erneut. Ein beschädigter Speicherbeleg muss zuerst geprüft werden.'); }
-    setOpen(true);
+    setEditing(true);
   }
-  function close() {
+  function backToList() {
+    setConfirmClose(null); setEditing(false);
+    requestAnimationFrame(() => opener.current?.focus());
+  }
+  function cancel() {
     if (inFlight.current) return;
-    if (step !== 'success' && (dirty || uncertain)) setConfirmClose(true);
-    else setOpen(false);
+    if (unsaved) setConfirmClose('list');
+    else backToList();
   }
   function applyDate(next: string) {
     setDate(next); setSourceDate(next); const initial = conditionValues(activeRate(snapshot, next));
@@ -122,27 +133,21 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     if (inFlight.current) return;
     if (!storageReadable) { setError('Der Wiederholschutz konnte nicht gelesen werden. Es wurde nichts gesendet. Prüfe den Sitzungsspeicher und öffne die Bearbeitung erneut.'); return; }
     const draft = request.current ?? { requestId: crypto.randomUUID(), payload: conditionPayload(contract, snapshot, operation, date, values, isGas, target?.id), values };
-    try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); }
-    catch { setError('Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher und versuche es erneut. Es wurde nichts gesendet.'); return; }
+    const repeat = uncertain;
     request.current = draft; inFlight.current = true; setBusy(true); setUncertain(true); setError('');
-    try {
-      const result = await createClient().rpc('change_conditions', { p_request_id: draft.requestId, p_payload: draft.payload });
-      if (result.error) {
-        // A structured transaction rejection is known to have rolled back.
-        if (['22023', '23505', '42501', '40001', '28000', '22P02', '22008'].includes(result.error.code)) {
-          request.current = null; setUncertain(false); setConflict(true);
-          try { sessionStorage.removeItem(storageKey); } catch { /* retrying rejected request is safe */ }
-          setError(result.error.code === '40001' ? 'Die Konditionen oder der Zeitraum wurden inzwischen geändert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.' : 'Die Änderung wurde abgewiesen. Lade den aktuellen Stand und prüfe Datum, Berechtigung und Werte.');
-          return;
-        }
-        throw result.error;
-      }
-      if (!result.data?.confirmed || !Array.isArray(result.data.rates)) throw new Error('Keine Speicherbestätigung');
-      onChange(result.data.rates as Rate[]); setUncertain(false); setStep('success'); setRevisions([]);
-      try { sessionStorage.removeItem(storageKey); } catch { /* receipt allows safe recovery */ }
-    } catch {
-      setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag sicher.');
-    } finally { inFlight.current = false; setBusy(false); }
+    const result = await sendConditionDraft(createClient(), storageKey, draft);
+    inFlight.current = false; setBusy(false);
+    if (result.status === 'saved') { onChange(result.rates); setUncertain(false); setStep('success'); setRevisions([]); return; }
+    if (result.status === 'uncertain') { setError('Die Speicherung ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. „Speicherung prüfen“ wiederholt denselben Auftrag sicher.'); return; }
+    // An unconfirmed request keeps its id until its outcome is known.
+    if (result.status === 'rejected' || !repeat) { request.current = null; setUncertain(false); }
+    if (result.status !== 'rejected') {
+      setError(result.status === 'storage' ? 'Der Wiederholschutz konnte nicht gespeichert werden. Erlaube Sitzungsspeicher und versuche es erneut. Es wurde nichts gesendet.'
+        : 'Eine frühere Änderung ist noch nicht bestätigt. Schließe die Bearbeitung und öffne sie erneut, um sie zu prüfen. Es wurde nichts gesendet.');
+      return;
+    }
+    setConflict(true);
+    setError(result.code === '40001' ? 'Die Konditionen oder der Zeitraum wurden inzwischen geändert. Lade den aktuellen Stand und prüfe deine erhaltenen Eingaben.' : 'Die Änderung wurde abgewiesen. Lade den aktuellen Stand und prüfe Datum, Berechtigung und Werte.');
   }
   async function reload() {
     if (inFlight.current) return;
@@ -186,11 +191,27 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
     const interval = conditionRange(contract, rates, rate.effective_from);
     return !interval ? 'Wirkt sich nicht auf den gewählten Zeitraum aus.' : interval.end ? `Bis einschließlich ${dateLabel(dayBefore(interval.end))}` : 'Gilt bis zur nächsten Änderung.';
   }
-  const title = confirmClose ? uncertain ? 'Später weiterprüfen?' : 'Eingaben verwerfen?' : pendingDate ? 'Gültigkeitsdatum ändern?' : step === 'success' ? operation === 'delete' ? 'Konditionen gelöscht' : 'Konditionen gespeichert' : step === 'review' ? operation === 'delete' ? 'Konditionen löschen?' : operation === 'correct' ? 'Korrektur prüfen' : `Neue Konditionen ab ${dateLabel(date)}` : operation === 'correct' ? 'Konditionen korrigieren' : 'Konditionen ändern';
-  return <div className="conditions">
+  const deleting = operation === 'delete', correcting = operation === 'correct';
+  function headingTexts(): [title: string, description: string] {
+    if (!editing) return ['Preise und Abschlag', formatPeriodLabel(contract)];
+    if (confirmClose) return uncertain
+      ? ['Später weiterprüfen?', 'Die Speicherung bleibt zur Prüfung erhalten. Öffne dafür erneut „Konditionen ändern“ in diesem Zeitraum.']
+      : ['Eingaben verwerfen?', 'Die Änderungen wurden noch nicht gespeichert.'];
+    if (pendingDate) return ['Gültigkeitsdatum ändern?', 'Die eingegebenen Werte werden durch die am neuen Datum gültigen Konditionen ersetzt.'];
+    if (step === 'success') return [deleting ? 'Konditionen gelöscht' : 'Konditionen gespeichert', beyondEstimate
+      ? 'Die Konditionen sind gespeichert. Für ihre Kostenauswirkung lege das Zeitraumende fest.' : 'Die Einschätzung verwendet jetzt die bestätigten Konditionen.'];
+    const scope = `Für diesen Abrechnungszeitraum${correcting ? ' · die bisherige Fassung bleibt erhalten' : ''}.`;
+    if (step === 'edit') return [correcting ? 'Konditionen korrigieren' : 'Konditionen ändern', scope];
+    return [deleting ? 'Konditionen löschen?' : correcting ? 'Korrektur prüfen' : `Neue Konditionen ab ${dateLabel(date)}`, scope];
+  }
+  const [title, description] = headingTexts();
+  return <>
+    <DialogHeader><DialogTitle ref={heading} tabIndex={-1}>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+    {/* Hidden instead of removed: "Abbrechen" returns to the same open entry. */}
+    <div className="conditions" hidden={editing}>
     <div className="condition-intro"><h2>{today < contract.period_start ? 'Noch nicht begonnen' : periodIsFinished(contract, today) ? 'Zum Zeitraumende' : 'Aktuell gültig'}</h2>
       {numbers(current)}
-      <Button onClick={event => begin(event)}>Konditionen ändern</Button>
+      <Button variant="outline" onClick={event => begin(event)}>Konditionen ändern</Button>
     </div>
     {duplicateDates.length > 0 && <p className="form-error" role="alert">Mehrdeutige Konditionen am {duplicateDates.map(dateLabel).join(', ')}. Die betroffenen Abschnitte werden nicht geschätzt. Prüfe die Historie und entferne den falschen Eintrag ausdrücklich.</p>}
     <details className="understand-section"><summary>Konditionshistorie ({rates.length})</summary>
@@ -204,14 +225,11 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
         {revisionBusy ? <p role="status">Wird geladen …</p> : revisionError ? <><p role="alert" className="form-error">{revisionError}</p><Button variant="outline" onClick={loadRevisions}>Erneut laden</Button></> : revisions.length ? revisions.map(revision => <details key={revision.id}><summary>{revision.operation === 'delete' ? 'Gelöscht' : 'Korrigiert'} · gültig ab {dateLabel(revision.previous.effective_from)} · {dateLabel(revision.created_at.slice(0, 10))}</summary>{numbers(revision.previous)}</details>) : <p>Noch keine früheren Fassungen.</p>}
       </details>
     </details>
-    <Dialog open={open} onOpenChange={value => { if (!value) close(); }}>
-      <DialogContent className="condition-dialog" showCloseButton={!busy} aria-busy={busy}
-        onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { event.preventDefault(); close(); }}
-        onCloseAutoFocus={event => { event.preventDefault(); opener.current?.focus(); }}>
-        <DialogHeader><DialogTitle ref={heading} tabIndex={-1}>{title}</DialogTitle><DialogDescription>{confirmClose ? uncertain ? 'Die Speicherung bleibt zur Prüfung erhalten. Öffne dafür erneut „Konditionen ändern“ in diesem Zeitraum.' : 'Die Änderungen wurden noch nicht gespeichert.' : pendingDate ? 'Die eingegebenen Werte werden durch die am neuen Datum gültigen Konditionen ersetzt.' : step === 'success' ? beyondEstimate ? 'Die Konditionen sind gespeichert. Für ihre Kostenauswirkung lege das Zeitraumende fest.' : 'Die Einschätzung verwendet jetzt die bestätigten Konditionen.' : `Für diesen Abrechnungszeitraum${operation === 'correct' ? ' · die bisherige Fassung bleibt erhalten' : ''}.`}</DialogDescription></DialogHeader>
-        {confirmClose ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => setConfirmClose(false)}>Weiter bearbeiten</Button><Button onClick={() => { setConfirmClose(false); setOpen(false); }}>{uncertain ? 'Später prüfen' : 'Verwerfen'}</Button></div>
+    </div>
+    {editing && <div aria-busy={busy}>
+        {confirmClose ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => setConfirmClose(null)}>Weiter bearbeiten</Button><Button onClick={confirmClose === 'dialog' ? onLeave : backToList}>{uncertain ? 'Später prüfen' : 'Verwerfen'}</Button></div>
           : pendingDate ? <div className="form-actions setup-actions"><Button variant="ghost" onClick={() => { setDate(sourceDate); setPendingDate(''); }}>Datum beibehalten</Button><Button onClick={() => applyDate(pendingDate)}>Werte neu übernehmen</Button></div>
-          : step === 'success' ? <div className="form-actions setup-actions"><Button onClick={() => { setOpen(false); onUnderstand(); }}>Aktualisierte Einschätzung ansehen</Button></div>
+          : step === 'success' ? <div className="form-actions setup-actions"><Button onClick={onLeave}>Aktualisierte Einschätzung ansehen</Button></div>
           : <>
             {beyondEstimate && step === 'review' && <p className="text-sm">Die Schätzung reicht bisher bis {dateLabel(dayBefore(periodEnd(contract, today)))}. Für die Kostenauswirkung ab diesem Datum lege das Zeitraumende fest.</p>}
             {historical && <p className="text-sm">Diese Änderung passt die Schätzung eines vergangenen oder abgerechneten Zeitraums an. Eine erfasste Schlussabrechnung bleibt unverändert.</p>}
@@ -221,7 +239,7 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
                 {fields.map(({ key, label, unit }) => <div className="setup-field" key={key}><label htmlFor={`${prefix}-${key}`}>{label}</label><InputGroup><InputGroupInput id={`${prefix}-${key}`} inputMode="decimal" value={values[key]} onChange={event => { setValues(previous => ({ ...previous, [key]: event.target.value })); setErrors(previous => ({ ...previous, [key]: undefined })); setError(''); }} placeholder={key === 'umrechnungsfaktor' ? 'z. B. 10,7123' : 'z. B. 0,00'} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${prefix}-${key}-error` : undefined} /><InputGroupAddon align="inline-end"><InputGroupText>{unit}</InputGroupText></InputGroupAddon></InputGroup>{errors[key] && <p className="form-error" id={`${prefix}-${key}-error`}>{errors[key]}</p>}</div>)}
               </fieldset>
               {following && <p className="text-sm">Die nächste Änderung ab {dateLabel(following.effective_from)} bleibt bestehen.</p>}
-              <div className="form-actions setup-actions"><Button type="button" variant="ghost" onClick={close}>Abbrechen</Button><Button type="submit">Änderung prüfen</Button></div>
+              <div className="form-actions setup-actions"><Button type="button" variant="ghost" onClick={cancel}>Abbrechen</Button><Button type="submit">Änderung prüfen</Button></div>
             </form> : <div className="parity-form">
               <p><strong>Gültig ab {dateLabel(date)}</strong>{range ? range.end ? ` bis einschließlich ${dateLabel(dayBefore(range.end))}` : ' · bis zur nächsten Änderung' : ' · wirkt sich nicht auf den gewählten Zeitraum aus.'}</p>
               {operation === 'delete' ? <p>{!range ? 'Die Einschätzung des gewählten Zeitraums bleibt unverändert.' : deletion?.predecessor ? `Danach gelten die Konditionen vom ${dateLabel(deletion.predecessor.effective_from)} in diesem Abschnitt.` : 'Dadurch entsteht hier eine Konditionslücke. Kosten und Saldo sind für den betroffenen Zeitraum nicht mehr schätzbar; bei Gas kann auch die kWh-Umrechnung fehlen.'} Der gelöschte Eintrag bleibt unter „Frühere Fassungen und Löschungen“ erhalten.</p> : <>
@@ -229,12 +247,23 @@ export function RateHistory({ contract, initialData: rates, isGas, userId, onCha
                 {unchanged.length > 0 && <details><summary>Unverändert übernommen ({unchanged.length})</summary><dl className="condition-values numeric">{unchanged.map(({ key, label, unit }) => <div key={key}><dt>{label}</dt><dd>{conditionNumber(setupNumber(values[key]), unit)} {unit}</dd></div>)}</dl></details>}
                 {following && <p className="text-sm">Spätere Konditionen bleiben unverändert.</p>}
               </>}
-              <div className="form-actions setup-actions"><Button variant="ghost" disabled={busy} onClick={close}>{uncertain ? 'Später prüfen' : 'Abbrechen'}</Button>{!uncertain && operation !== 'delete' && <Button variant="outline" disabled={busy} onClick={() => setStep('edit')}>Zurück</Button>}<Button disabled={busy || conflict} onClick={save}>{busy ? 'Wird gespeichert …' : uncertain ? 'Speicherung prüfen' : operation === 'delete' ? 'Folgen bestätigen und löschen' : operation === 'correct' ? 'Korrektur speichern' : 'Neue Konditionen speichern'}</Button></div>
+              <div className="form-actions setup-actions"><Button variant="ghost" disabled={busy} onClick={cancel}>{uncertain ? 'Später prüfen' : 'Abbrechen'}</Button>{!uncertain && operation !== 'delete' && <Button variant="outline" disabled={busy} onClick={() => setStep('edit')}>Zurück</Button>}<Button disabled={busy || conflict} onClick={save}>{busy ? 'Wird gespeichert …' : uncertain ? 'Speicherung prüfen' : operation === 'delete' ? 'Folgen bestätigen und löschen' : operation === 'correct' ? 'Korrektur speichern' : 'Neue Konditionen speichern'}</Button></div>
             </div>}
             {error && <p className="form-error" role="alert">{error}</p>}
             {conflict && <Button variant="outline" disabled={busy} onClick={reload}>Aktuellen Stand laden</Button>}
           </>}
-      </DialogContent>
-    </Dialog>
-  </div>;
+    </div>}
+  </>;
+}
+
+export function RatesDialog({ open, onOpenChange, contract, ...content }: Omit<RateHistoryProps, 'contract'> & {
+  contract: Contract | null; open: boolean; onOpenChange: (open: boolean) => void;
+}) {
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogTrigger className="text-action">Preise und Abschlag</DialogTrigger>
+    <DialogContent className="condition-dialog">
+      {contract ? <RateHistory contract={contract} {...content} />
+        : <DialogHeader><DialogTitle>Preise und Abschlag</DialogTitle><DialogDescription>Kein Abrechnungszeitraum vorhanden.</DialogDescription></DialogHeader>}
+    </DialogContent>
+  </Dialog>;
 }
