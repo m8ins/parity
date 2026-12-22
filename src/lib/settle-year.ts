@@ -6,7 +6,7 @@ import { rejectedConditionCodes } from './condition-request';
 import { conditionValues, laterRates, type ConditionValues } from './conditions';
 import { centPriceError, setupNumber } from './meter-setup';
 import { periodOutcome, type PeriodOutcome } from './outcome';
-import { discardReadingDraft, sendReading, type ReadingDraft } from './reading-request';
+import { discardReadingDraft, sendReading, storageAvailable, type ReadingDraft } from './reading-request';
 import type { Contract, Meter, MeterData, Rate, Reading } from './types';
 
 /** `result`: the bill is not entered yet. `next`: it is, but no year follows. */
@@ -92,6 +92,8 @@ export async function saveResult(client: SupabaseClient, userId: string, request
   let period = request.period, readingSaved = false;
   const stop = (status: ResultSaved['status']): ResultSaved => ({ status, period, readingSaved });
   if (!await signedIn(client, userId)) return stop(repeated ? 'uncertain' : 'unsent');
+  // Checked first: the end of the year must not be saved while the reading cannot be sent.
+  if (request.reading && !storageAvailable()) return stop(repeated ? 'uncertain' : 'storage');
   try {
     if (period.period_end !== request.end) {
       const { data, error } = await client.rpc('set_billing_period_end', { p_period_id: period.id, p_expected_start: period.period_start, p_expected_end: period.period_end ?? null, p_end: request.end });

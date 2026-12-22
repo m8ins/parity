@@ -83,6 +83,12 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     setRows(previous => ({ ...previous, [id]: { ...emptyRow, ...previous[id], ...patch } }));
   };
 
+  function changeDate(next: string) {
+    setDate(next); setMessage('');
+    // "Stimmt so" was the answer for the day shown until now.
+    setRows(previous => Object.fromEntries(Object.entries(previous).map(([id, row]) => [id, row.saved || row.failure === 'uncertain' ? row : { ...row, accepted: false }])));
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (inFlight.current) return;
@@ -137,7 +143,7 @@ export function ReadingList({ userId, meters, data, initialMeterId, back = '/' }
     <form className="parity-form" onSubmit={save} noValidate aria-busy={busy}>
       <div className="reading-date">
         <label htmlFor="reading-date">Datum</label>
-        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => { setDate(event.target.value); setMessage(''); }}
+        <Input id="reading-date" type="date" value={date} max={localToday()} disabled={busy} onChange={event => changeDate(event.target.value)}
           aria-invalid={!validDate.success} />
       </div>
       <Accordion type="single" collapsible value={open} onValueChange={id => { setOpen(id); requestAnimationFrame(() => inputs.current.get(id)?.focus()); }}>

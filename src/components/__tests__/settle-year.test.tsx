@@ -87,6 +87,15 @@ describe('entering the bill', () => {
     expect(calls('set_billing_period_end')[0]).toMatchObject({ p_expected_end: null, p_end: '2026-11-01' });
     expect(calls('save_billing_settlement')[0].p_expected_period.period_end).toBe('2026-11-01');
   });
+  it('does not end the year when the browser cannot keep the reading request', async () => {
+    database(show('ended-open').period);
+    await enterBill();
+    const broken = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    await press('Speichern und weiter');
+    expect(await screen.findByText(/erlaubt keinen Sitzungsspeicher/)).toBeVisible();
+    broken.mockRestore();
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it('questions a typo in the closing reading of a year without a recorded end', async () => {
     show('ended-open');
     fill('Zählerstand am Ende', '66.900');
