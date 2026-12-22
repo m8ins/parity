@@ -103,6 +103,17 @@ describe('Ablesen', () => {
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
   });
+  it('übernimmt einen abgelehnten Stand von einem anderen Tag nicht unter dem neuen Datum', async () => {
+    rpc.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: null, error: { code: '22023' } });
+    show();
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '2026-12-01' } });
+    await userEvent.type(field('Strom'), '24.500'); await save();
+    await screen.findByText(/^Noch nicht bestätigt/);
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: localToday() } });
+    await save();
+    expect(await screen.findByText(/wurde abgelehnt/)).toBeVisible();
+    expect(field('Strom')).toHaveValue('');
+  });
   it('fragt vor dem Verwerfen nach', async () => {
     show();
     await userEvent.type(field('Strom'), '24.500');

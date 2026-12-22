@@ -112,7 +112,8 @@ export function ReadingList({ userId, meters, data, initialMeterId }: {
       drafts.current.delete(meter.id);
       // Rejected on the server: nothing was written, a corrected value is a new request.
       try { discardReadingDraft(userId, meter.id); } catch { /* storage stays unavailable */ }
-      change(meter.id, { failure: result.status });
+      // A value sent for another day must not slip into the date shown now.
+      change(meter.id, { failure: result.status, accepted: false, ...(draft.payload.date !== date && { value: '' }) });
       failed ||= meter.id;
     }
     inFlight.current = false; setBusy(false);
