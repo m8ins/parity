@@ -3,11 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { exclusiveEnd, shiftDate, validPeriodEnd } from '@/lib/billing-period';
+import { amountError, billResult } from '@/lib/billing-year';
 import { formatDate } from '@/lib/date-utils';
 import { conditionFields, conditionNumbers, type ConditionKey, type ConditionValues } from '@/lib/conditions';
 import { formatPeriodLabel } from '@/lib/contracts';
 import { meterAddress } from '@/lib/meter-view';
-import { localToday, setupNumber } from '@/lib/meter-setup';
+import { localToday } from '@/lib/meter-setup';
 import { balanceText, euro, longDay } from '@/lib/outcome';
 import { checkReading, noCheck } from '@/lib/reading-check';
 import { loadReadingDraft, type ReadingDraft } from '@/lib/reading-request';
@@ -99,7 +100,7 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
   const closing = existing || doubtful ? null : check.value;
   const forecast = useMemo(() => end && (existing || closing !== null) ? settledForecast(meter, period, end, data.readings, data.ratesByContract[period.id] ?? [], today, closing) : null,
     [meter, period, end, existing, closing, data, today]);
-  const sum = setupNumber(amount), balance = kind && Number.isFinite(sum) ? (kind === 'due' ? -sum : sum) : null;
+  const balance = kind && !amountError(amount) ? billResult(kind, amount) : null;
   const difference = forecast !== null && balance !== null ? Math.abs(balance - forecast) : 0;
   const calculated = forecast === null ? '' : `Parity kommt damit auf ${balanceText(forecast)}.`;
 
@@ -128,7 +129,8 @@ function Result({ userId, meter, data, period, today, back, isPreview, hasNext, 
         else if (check.value === null) problems.value = check.problem!.text;
       }
       if (!kind) problems.kind = 'Bitte Nachzahlung oder Erstattung wählen.';
-      if (!Number.isFinite(sum)) problems.amount = amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
+      const wrong = amountError(amount);
+      if (wrong) problems.amount = wrong;
       const first = (['lastDay', 'value', 'kind', 'amount'] as const).find(key => problems[key]);
       setErrors(problems);
       if (first || doubtful) { focusField(`settle-${first ?? 'value'}`); return; }
@@ -205,7 +207,7 @@ function NextYear({ userId, meter, data, period, today, back, isPreview, billed,
     event.preventDefault();
     if (inFlight.current) return;
     if (!pending) {
-      const problems = nextErrors(period, data.contracts, entries, input, gas, today);
+      const problems = nextErrors(period, data.contracts, input, gas, today);
       setErrors(problems);
       const first = (['start', 'abschlag', ...fields.map(item => item.key)] as const).find(key => problems[key]);
       if (first) focusField(`settle-${first}`);

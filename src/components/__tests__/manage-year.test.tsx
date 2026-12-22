@@ -24,7 +24,7 @@ async function open(period: Contract, contracts = [period]) {
   render(<ContractDetail initialMeter={fixture.meter} initialData={{ ...fixture.data, contracts }} initialContractId={period.id} asOf={UNDERSTANDING_AS_OF} />);
   await press('Abrechnungsjahr verwalten');
 }
-beforeEach(() => { vi.clearAllMocks(); rpc.mockReset(); loadMeterData.mockRejectedValue(new Error('offline')); window.history.pushState(null, '', `/meter/${fixture.meter.id}`); });
+beforeEach(() => { vi.clearAllMocks(); rpc.mockReset(); loadMeterData.mockResolvedValue(fixture.data); window.history.pushState(null, '', `/meter/${fixture.meter.id}`); });
 
 describe('correcting a billing year', () => {
   it('saves only what changed, then closes', async () => {
@@ -35,7 +35,7 @@ describe('correcting a billing year', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(targets()).toEqual([{ provider: 'Neuer Anbieter' }]);
     expect(screen.getByText('Neuer Anbieter', { exact: true })).toBeVisible();
-    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(refresh).toHaveBeenCalledOnce();
   });
   it('sends nothing when nothing changed', async () => {
     await open(running); await press('Speichern');
@@ -83,13 +83,10 @@ describe('correcting a billing year', () => {
     fill('Jahresverbrauch laut Abrechnung', ''); await press('Speichern');
     await waitFor(() => expect(targets()).toEqual([{ expected_usage: null }]));
   });
-  it('says that a running contract changes in every year, then loads all of them', async () => {
+  it('says that a running contract changes in every year', async () => {
     const years = [{ ...running, supply_id: 's' }, { ...previous, supply_id: 's' }];
     await open(years[0], years);
     expect(screen.getByText('Gilt für den ganzen Vertrag, auch in anderen Jahren.')).toBeVisible();
-    loadMeterData.mockResolvedValue({ ...fixture.data, contracts: years.map(year => ({ ...year, provider: 'Neu geladen' })) });
-    fill('Anbieter', 'Neu'); await press('Speichern');
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Abrechnungszeitraum' })).toHaveTextContent('Neu geladen'));
   });
   it('repeats the same request while the answer is missing', async () => {
     await open(running);

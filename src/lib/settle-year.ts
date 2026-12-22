@@ -1,9 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { continuationErrors, continuationPayload, type ContinuationInput, type ContinuationPayload } from './billing-actions';
 import { periodIsFinished, shiftDate, validDate } from './billing-period';
 import { saveYear, writeFailure, type WriteFailure } from './billing-year';
 import { activeRate, estimateWindow, roundUpEuro } from './calculations';
-import { conditionNumbers, conditionValues, laterEntries, withEntries, type ConditionValues } from './conditions';
+import { conditionNumbers, conditionValues, laterEntries, valueErrors, withEntries, type ConditionErrors, type ConditionValues } from './conditions';
 import { formatDate } from './date-utils';
 import { periodOutcome, type PeriodOutcome } from './outcome';
 import { discardReadingDraft, sendReading, storageAvailable, type ReadingDraft } from './reading-request';
@@ -21,14 +20,15 @@ export function settleStep(period: Contract, contracts: Contract[], today: strin
   if (period.settlement_amount == null) return over ? 'result' : null;
   return period.period_end && over && isNewestPeriod(period, contracts) ? 'next' : null;
 }
+const settleHref = (period: Contract) => `/meter/${period.meter_id}/abrechnung?period=${period.id}`;
 /** Link to that step, for every place that offers it. */
 export function settleAction(period: Contract | null, contracts: Contract[], today: string) {
   const step = period && settleStep(period, contracts, today);
-  return step && { href: `/meter/${period.meter_id}/abrechnung?period=${period.id}`, label: step === 'next' ? 'Neues Jahr starten' : 'Abrechnung eintragen' };
+  return step && { href: settleHref(period), label: step === 'next' ? 'Neues Jahr starten' : 'Abrechnung eintragen' };
 }
 
 /** Link that starts the next year before the bill is there, for example with a new provider. */
-export const startYearHref = (period: Contract) => `/meter/${period.meter_id}/abrechnung?period=${period.id}&start=1`;
+export const startYearHref = (period: Contract) => `${settleHref(period)}&start=1`;
 
 /** The last day the bill covers, or a year from the start while that is open. */
 export const initialLastDay = (period: Contract) => shiftDate(estimateWindow(period, period.period_start).end, -1);
@@ -66,13 +66,11 @@ export function nextYear(period: Contract, entries: ValueEntry[], start: string)
 }
 export const nextValues = (rates: Conditions[], start: string) => conditionValues(activeRate(rates, start));
 
-function continuation(period: Contract, entries: ValueEntry[], { start, provider, values }: NextInput): ContinuationInput {
-  const { end } = nextYear(period, entries, start);
-  return { start, end, provider, values };
-}
-export function nextErrors(period: Contract, contracts: Contract[], entries: ValueEntry[], input: NextInput, gas: boolean, today: string): ReturnType<typeof continuationErrors> {
-  const start = startError(period, input.start, today);
-  return start ? { start } : continuationErrors(period, contracts, input.values, gas);
+export function nextErrors(period: Contract, contracts: Contract[], { start, values }: NextInput, gas: boolean, today: string): ConditionErrors & { start?: string } {
+  const problem = startError(period, start, today);
+  if (problem) return { start: problem };
+  if (!isNewestPeriod(period, contracts)) return { start: 'Bitte den neuesten Abrechnungszeitraum fortführen.' };
+  return valueErrors(values, ['grundpreis', 'arbeitspreis', 'abschlag', ...(gas ? ['umrechnungsfaktor' as const] : [])]);
 }
 
 /** The new year with these values, and the whole-euro payment that evens it out
@@ -86,7 +84,6 @@ export function nextOutcome(meter: Meter, period: Contract, readings: Reading[],
 }
 
 export interface ResultRequest { period: Contract; /** Exclusive. */ end: string; reading: ReadingDraft | null; amount: number; date: string }
-export interface NextRequest { requestId: string; period: Contract; payload: ContinuationPayload }
 export type SaveFailure = WriteFailure | 'unsent' | 'storage';
 export const failures: Record<SaveFailure, string> = {
   changed: 'Der Zähler wurde inzwischen geändert. Lade die Seite neu und prüfe deine Angaben.',
@@ -126,8 +123,11 @@ export async function saveResult(client: SupabaseClient, userId: string, request
   } catch (error) { return stop(writeFailure(error)); }
 }
 
-export const nextRequest = (period: Contract, entries: ValueEntry[], input: NextInput, gas: boolean): NextRequest =>
-  ({ requestId: crypto.randomUUID(), period, payload: continuationPayload(period, continuation(period, entries, input), gas) });
+export const nextRequest = (period: Contract, entries: ValueEntry[], { start, provider, values }: NextInput, gas: boolean) => ({ requestId: crypto.randomUUID(), payload: {
+  year_id: period.id, expected_end: period.period_end ?? null, starts_on: start, ends_before: nextYear(period, entries, start).end,
+  provider: provider.trim() || null, ...conditionNumbers(values, gas),
+} });
+export type NextRequest = ReturnType<typeof nextRequest>;
 
 /** Starts the next year. The server accepts one successor per year, so even a new
  * request after a reload cannot create a second one. */

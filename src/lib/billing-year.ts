@@ -37,6 +37,10 @@ export async function saveYear(client: SupabaseClient, period: Contract, target:
   return toContract({ id, meter_id, supply_id }, data as YearState);
 }
 
+/** The result of a bill: a payment due counts as negative. NaN while the amount is no number. */
+export const billResult = (kind: string, amount: string) => setupNumber(amount) * (kind === 'due' ? -1 : 1);
+export const amountError = (amount: string) => Number.isFinite(setupNumber(amount)) ? undefined : amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
+
 /** The year as its form shows it. */
 export interface YearValues { start: string; /** Inclusive, empty while open. */ lastDay: string; provider: string; kind: string; amount: string; date: string; /** kWh. */ usage: string }
 export const yearValues = (period: Contract): YearValues => {
@@ -53,7 +57,7 @@ export function yearTarget(period: Contract, values: YearValues): Partial<YearSt
   if (values.start !== stored.start) target.starts_on = values.start;
   if (values.lastDay !== stored.lastDay) target.ends_before = validDate(values.lastDay) ? exclusiveEnd(values.lastDay) : values.lastDay || null;
   if (values.provider.trim() !== stored.provider.trim()) target.provider = values.provider.trim() || null;
-  if (values.kind !== stored.kind || values.amount !== stored.amount) target.settlement_amount = setupNumber(values.amount) * (values.kind === 'due' ? -1 : 1);
+  if (values.kind !== stored.kind || values.amount !== stored.amount) target.settlement_amount = billResult(values.kind, values.amount);
   if (values.date !== stored.date) target.settlement_date = values.date;
   if (values.usage.trim() !== stored.usage) target.expected_usage = optionalNumber(values.usage);
   return target;
@@ -78,7 +82,8 @@ export function yearErrors(period: Contract, contracts: Contract[], entries: Val
   if ((moved || ended) && !validPeriodEnd(values.lastDay, values.start)) errors.lastDay = 'Bitte einen Tag nach dem Beginn eingeben.';
   else if ((ended || billed) && settled && !values.lastDay) errors.lastDay = 'Ein abgerechnetes Jahr braucht einen letzten Tag.';
   else if (ended && after && (!values.lastDay || values.lastDay >= after)) errors.lastDay = `Das nächste Jahr beginnt schon am ${day(after)}.`;
-  if (billed && !Number.isFinite(setupNumber(values.amount))) errors.amount = values.amount.trim() ? 'Nur Ziffern eingeben, Nachkommastellen mit Komma.' : 'Bitte eintragen.';
+  const amount = billed && amountError(values.amount);
+  if (amount) errors.amount = amount;
   if ((billed || (moved && values.date)) && (!validDate(values.date) || values.date < values.start || values.date > today)) errors.date = 'Bitte einen Tag zwischen Beginn und heute eingeben.';
   if (target.expected_usage != null && !(target.expected_usage > 0)) errors.usage = 'Bitte eine Zahl über 0 eingeben oder leer lassen.';
   return errors;

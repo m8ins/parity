@@ -108,7 +108,6 @@ export function ContractDetail({
     } else { window.history.replaceState(null, '', here('overview')); then?.(); }
   };
 
-  // A change can reach other years too, such as the provider of a contract that runs on.
   async function reload() {
     try { setData(await loadMeterData(createClient(), meter!)); return true; }
     catch { return false; }
@@ -117,7 +116,8 @@ export function ContractDetail({
   }
   function periodDone(saved?: Contract) {
     if (saved) setData(previous => ({ ...previous, contracts: previous.contracts.map(item => item.id === saved.id ? saved : item) }));
-    leaveDialog(() => { void reload(); });
+    // Refreshing also updates other years, such as the provider of a contract that runs on.
+    leaveDialog(() => router.refresh());
   }
 
   if (!meter) return <RouteState />;
