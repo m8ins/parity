@@ -93,7 +93,6 @@
   --sys-color-background-track: var(--ref-color-line);
   --sys-color-background-disabled: var(--ref-color-fill);
   --sys-color-background-tray: var(--ref-color-fill); /* Sockel unter einer erhabenen Card */
-  --sys-color-background-tray-hover: var(--ref-color-line);
   --sys-color-background-transparent: var(--ref-color-transparent);
   --sys-color-border-default: var(--ref-color-line);
   --sys-color-border-default-hover: var(--ref-color-gray-light);
@@ -114,6 +113,7 @@
   --sys-color-chart-payments: var(--ref-color-gray);
   --sys-shadow-card: 0 1px 2px rgb(0 0 0 / .05);
   --sys-shadow-raised: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 2px rgb(0 0 0 / .08), 0 2px 6px rgb(0 0 0 / .04);
+  --sys-shadow-raised-hover: 0 0 0 1px rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .08), 0 2px 6px rgb(0 0 0 / .06);
   --sys-shadow-popover: 0 1px 2px rgb(0 0 0 / .05);
 
   /* Typorollen als vollständige font-Shorthands, unabhängig vom HTML-Level.
