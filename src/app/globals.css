@@ -161,21 +161,23 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(23.75rem, 100%), 1fr)); gap: var(--ref-space-s-m); }
 .meter-grid > .meter-card:only-child { max-width: 38rem; }
-.meter-card { position: relative; display: flex; flex-direction: column; min-width: 0; gap: var(--sys-gap-item); padding: var(--sys-inset-surface) var(--sys-inset-surface) 0; background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-card); }
-.meter-card:hover { border-color: var(--sys-color-border-default-hover); }
-.meter-card-head, .meter-card-foot { display: flex; justify-content: space-between; gap: var(--sys-gap-item); }
-.meter-card-head { flex-wrap: wrap; row-gap: 0; }
+/* The forecast sits raised on a tray; the payment lies on the tray itself. */
+.meter-card { --meter-card-inset: calc(var(--sys-inset-surface) - var(--sys-inset-tray)); position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--sys-inset-tray); background: var(--sys-color-background-tray); border-radius: var(--sys-radius-tray); }
+.meter-card-body { flex: 1; display: flex; flex-direction: column; gap: var(--sys-gap-item); padding: var(--meter-card-inset); background: var(--sys-color-background-surface-1); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-raised); }
+.meter-card:hover .meter-card-body { box-shadow: var(--sys-shadow-raised-hover); }
+.meter-card-head, .meter-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sys-gap-item); }
 .meter-card-head > span { color: var(--sys-color-content-secondary); }
 .meter-card h2 { flex: 1 1 9rem; min-width: 0; font: var(--sys-font-body); letter-spacing: inherit; overflow-wrap: anywhere; }
 /* The whole card opens the meter; the link stays the only target for keyboard and screen readers. */
-.meter-card h2 a::after { content: ''; position: absolute; inset: 0; border-radius: var(--sys-radius-surface); }
+.meter-card h2 a::after { content: ''; position: absolute; inset: 0; border-radius: var(--sys-radius-tray); }
 .meter-card h2 a:focus-visible { outline: none; }
 .meter-card h2 a:focus-visible::after { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
-.meter-card-foot { flex-wrap: wrap; margin: auto calc(-1 * var(--sys-inset-surface)) 0; padding: var(--sys-gap-group) var(--sys-inset-surface); border-top: var(--sys-border-width) solid var(--sys-color-border-default); font-variant-numeric: var(--sys-numeric-variant); }
+/* Once wrapped, the action's tap area must not cover the line above. */
+.meter-card-foot { row-gap: var(--sys-gap-group); padding: var(--sys-gap-group) var(--meter-card-inset); font-variant-numeric: var(--sys-numeric-variant); }
 .meter-card-foot > :last-child { color: var(--sys-color-content-secondary); }
 .meter-card-foot > .meter-card-advice { color: var(--sys-color-content-primary); }
 .meter-card-foot > .meter-card-action { position: relative; margin-block: calc(-1 * var(--sys-gap-group)); padding-block: var(--sys-gap-group); color: var(--sys-color-content-primary); text-decoration: underline; text-underline-offset: .25em; }
-.meter-card-chart { display: none; padding-block: var(--sys-gap-section) var(--sys-gap-inline); }
+.meter-card-chart { display: none; padding-top: var(--sys-gap-section); }
 @media (min-width: 800px) {
   .meter-card-chart { display: block; }
   .meter-card-axis { display: none; }

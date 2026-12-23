@@ -42,17 +42,19 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
   const { state, balance, hint, projection } = outcome;
   const series = state === 'forecast' && projection ? costSeries(projection) : null;
   return <section className="meter-card" data-meter-id={meter.id}>
-    <div className="meter-card-head">
-      <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>
-      <span>{when(outcome)}</span>
+    <div className="meter-card-body">
+      <div className="meter-card-head">
+        <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>
+        <span>{when(outcome)}</span>
+      </div>
+      {state === 'finished' ? <p>Ist die Abrechnung da?</p>
+        : balance !== null ? <p className="balance"><Balance value={balance} /></p>
+          : <p>{hint?.title}</p>}
+      {series && <>
+        <div className="meter-card-axis"><BalanceAxis balance={balance!} cost={projection!.projectedYearlyCost!} /></div>
+        <div className="meter-card-chart"><BalanceChart series={series} covered={projection!.currentYearlyPayment!} /></div>
+      </>}
     </div>
-    {state === 'finished' ? <p>Ist die Abrechnung da?</p>
-      : balance !== null ? <p className="balance"><Balance value={balance} /></p>
-        : <p>{hint?.title}</p>}
-    {series && <>
-      <div className="meter-card-axis"><BalanceAxis balance={balance!} cost={projection!.projectedYearlyCost!} /></div>
-      <div className="meter-card-chart"><BalanceChart series={series} covered={projection!.currentYearlyPayment!} /></div>
-    </>}
     <Footer outcome={outcome} rates={rates} today={today} action={settleAction(contract, meterData.contracts, today)} />
   </section>;
 }
