@@ -92,6 +92,8 @@
   --sys-color-background-surface-2-hover: var(--ref-color-fill);
   --sys-color-background-track: var(--ref-color-line);
   --sys-color-background-disabled: var(--ref-color-fill);
+  --sys-color-background-tray: var(--ref-color-fill); /* Sockel unter einer erhabenen Card */
+  --sys-color-background-tray-hover: var(--ref-color-line);
   --sys-color-background-transparent: var(--ref-color-transparent);
   --sys-color-border-default: var(--ref-color-line);
   --sys-color-border-default-hover: var(--ref-color-gray-light);
@@ -111,6 +113,7 @@
   --sys-color-chart-actual: var(--ref-color-ink);
   --sys-color-chart-payments: var(--ref-color-gray);
   --sys-shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  --sys-shadow-raised: 0 0 0 1px rgb(0 0 0 / .06), 0 1px 2px rgb(0 0 0 / .08), 0 2px 6px rgb(0 0 0 / .04);
   --sys-shadow-popover: 0 1px 2px rgb(0 0 0 / .05);
 
   /* Typorollen als vollständige font-Shorthands, unabhängig vom HTML-Level.
@@ -143,6 +146,7 @@
   --sys-gap-region: var(--ref-space-l-2xl);
   --sys-inset-page: var(--ref-space-s-l);
   --sys-inset-surface: var(--ref-space-s-m);
+  --sys-inset-tray: var(--ref-space-1);
   --sys-inset-control-inline: var(--ref-space-s);
   --sys-inset-control-block: .625rem;
 
@@ -152,6 +156,7 @@
   --sys-size-control-min: 2.75rem;
   --sys-radius-control: var(--ref-radius-control);
   --sys-radius-surface: var(--ref-radius-card);
+  --sys-radius-tray: calc(var(--sys-radius-surface) + var(--sys-inset-tray)); /* konzentrisch */
   --sys-border-width: var(--ref-line);
   --sys-error-width: var(--ref-line);
   --sys-focus-width: var(--ref-line-focus);
