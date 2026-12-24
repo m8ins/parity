@@ -98,7 +98,7 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
         : action && !openEnd ? <div className="tray-foot"><Button variant="outline" asChild><Link href={action.href}>{action.label}</Link></Button></div>
           : rate && (state === 'forecast' || state === 'open') && <section className="tray-foot" aria-label="Abschlag">
             <h2 className="section-title">Abschlag</h2>
-            <p className="meter-hint">aktuell {price(rate.abschlag)}{balance !== null && Math.round(balance) < 0 && '. Für dieses Abrechnungsjahr ist es zu spät, ihn anzupassen.'}</p>
+            <p className="meter-hint">{today < outcome.start ? `${price(rate.abschlag)} ab ${longDay(outcome.start)}` : `aktuell ${price(rate.abschlag)}`}{balance !== null && Math.round(balance) < 0 && '. Für dieses Abrechnungsjahr ist es zu spät, ihn anzupassen.'}</p>
           </section>}
     </div>
     <div className="meter-facts">

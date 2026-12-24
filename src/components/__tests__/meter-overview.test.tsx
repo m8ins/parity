@@ -61,6 +61,11 @@ describe('Zählerseite', () => {
     expect(within(screen.getByRole('region', { name: 'Abschlag' })).getByText('aktuell 110 €')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Mit mehr ausprobieren' })).not.toBeInTheDocument();
   });
+  it('does not call the Abschlag of a year that has not started current', () => {
+    const { meter, data } = understandingFixture('one');
+    render(<ContractDetail initialMeter={meter} initialData={data} asOf="2025-12-24" />);
+    expect(within(screen.getByRole('region', { name: 'Abschlag' })).getByText('100 € ab 1. Januar')).toBeVisible();
+  });
   it('switches periods independently of all-meter reading history and preserves management access', async () => {
     const { meter, data } = understandingFixture('gas');
     render(<ContractDetail initialMeter={meter} initialData={data} initialContractId="period-previous" asOf={UNDERSTANDING_AS_OF} />);
