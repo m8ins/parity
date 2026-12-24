@@ -18,14 +18,14 @@ function Footer({ outcome, rates, today, action }: { outcome: PeriodOutcome; rat
   const { state, plan, projection, hint } = outcome;
   if (state === 'none') return null;
   const forecast = projection?.difference != null && !hint ? balanceWords(projection.difference) : null;
-  if (action && (state === 'finished' || state === 'settled')) return <div className="meter-card-foot">
+  if (action && (state === 'finished' || state === 'settled')) return <div className="meter-card-foot tray-foot">
     <span>{state === 'settled' ? 'Kein laufendes Jahr' : forecast ? `Prognose ${forecast.amount} ${forecast.word}` : 'Keine Prognose'}</span>
     <Link className="meter-card-action" href={action.href}>{action.label}</Link>
   </div>;
   const abschlag = plan?.current ?? activeRate(rates, today)?.abschlag;
   if (abschlag === undefined) return null;
   const drop = plan?.recommended != null && plan.recommended <= plan.recorded ? plan.later.find(rate => rate.abschlag < plan.recorded) : undefined;
-  return <div className="meter-card-foot">
+  return <div className="meter-card-foot tray-foot">
     <span>Abschlag {plan?.upcoming != null ? `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}` : price(abschlag)}</span>
     {plan?.recommended != null
       ? <span className="meter-card-advice">{drop ? `ab ${longDay(drop.from)} zu niedrig` : `${euro(plan.recommended)} empfohlen`}</span>
@@ -41,8 +41,8 @@ export function ContractCard({ meter, meterData, asOf }: { meter: Meter; meterDa
   const outcome = periodOutcome(meter, contract, meterData.readings, rates, today);
   const { state, balance, hint, projection } = outcome;
   const series = state === 'forecast' && projection ? costSeries(projection) : null;
-  return <section className="meter-card" data-meter-id={meter.id}>
-    <div className="meter-card-body">
+  return <section className="meter-card tray" data-meter-id={meter.id}>
+    <div className="tray-body">
       <div className="meter-card-head">
         <h2><Link href={`/meter/${meter.id}`}>{meter.name}</Link></h2>
         <span>{when(outcome)}</span>

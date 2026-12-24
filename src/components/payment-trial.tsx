@@ -54,28 +54,28 @@ export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, o
     onAmount(null); onRates(result.rates);
   }
 
-  return <section className="payment-trial" aria-label="Abschlag">
-    <div className="payment-row">
+  return <section className="tray-foot" aria-label="Abschlag">
+    <div className="payment-trial">
       <div><h2 className="section-title">Abschlag</h2>
-        <p>{plan.upcoming === null ? `aktuell ${price(plan.current)}` : `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}`}</p></div>
+        <p className="meter-hint">{plan.upcoming === null ? `aktuell ${price(plan.current)}` : `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}`}</p></div>
       <div className="payment-stepper" role="group" aria-label="Anderen Abschlag ausprobieren">
         <Button variant="outline" size="icon" aria-label="Mit weniger ausprobieren" disabled={locked || amount <= 0} onClick={() => attempt(Math.ceil(amount) - 1)}><Minus aria-hidden="true" /></Button>
         <output aria-live="polite">{price(amount)}</output>
         <Button variant="outline" size="icon" aria-label="Mit mehr ausprobieren" disabled={locked} onClick={() => attempt(Math.floor(amount) + 1)}><Plus aria-hidden="true" /></Button>
       </div>
+      {asking ? <div className="payment-confirm">
+        <p>{price(amount)} ab {longDay(plan.changeFrom)} eintragen?</p>
+        <div className="payment-actions">
+          {!uncertain && <button type="button" className="text-action" disabled={busy} onClick={() => { setAsking(false); setProblem(null); }}>Abbrechen</button>}
+          <Button ref={confirm} variant="outline" disabled={busy} onClick={record}>{busy ? 'Wird eingetragen …' : uncertain ? 'Speicherung prüfen' : 'Eintragen'}</Button>
+        </div>
+      </div> : changed ? <div className="payment-actions">
+        <button type="button" className="text-action" onClick={() => { onAmount(null); setProblem(null); }}>Zurücksetzen</button>
+        <button type="button" className="text-action text-action-quiet" onClick={() => setAsking(true)}>Beim Anbieter geändert</button>
+      </div> : plan.recommended !== null && plan.recommended !== recorded && <div className="payment-actions">
+        <button type="button" className="text-action" onClick={() => attempt(plan.recommended!)}>{euro(plan.recommended)} gleicht aus</button>
+      </div>}
     </div>
-    {asking ? <div className="payment-row">
-      <p className="text-foreground">{price(amount)} ab {longDay(plan.changeFrom)} eintragen?</p>
-      <div className="payment-actions">
-        {!uncertain && <button type="button" className="text-action" disabled={busy} onClick={() => { setAsking(false); setProblem(null); }}>Abbrechen</button>}
-        <Button ref={confirm} variant="outline" disabled={busy} onClick={record}>{busy ? 'Wird eingetragen …' : uncertain ? 'Speicherung prüfen' : 'Eintragen'}</Button>
-      </div>
-    </div> : changed ? <div className="payment-actions">
-      <button type="button" className="text-action" onClick={() => { onAmount(null); setProblem(null); }}>Zurücksetzen</button>
-      <button type="button" className="text-action text-action-quiet" onClick={() => setAsking(true)}>Beim Anbieter geändert</button>
-    </div> : plan.recommended !== null && plan.recommended !== recorded && <div>
-      <button type="button" className="text-action" onClick={() => attempt(plan.recommended!)}>{euro(plan.recommended)} gleicht aus</button>
-    </div>}
     {later.length > 0 && <p className="meter-hint">Ab {later.join(' und ')} ist schon ein anderer Abschlag eingetragen. {price(target!)} gleichen nur aus, wenn du ihn dort auch änderst.</p>}
     {problem && <p className="form-error" role="alert">{problems[problem]}</p>}
     <p role="status" className={saved ? 'form-success' : 'sr-only'}>{saved}</p>
