@@ -161,10 +161,12 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(23.75rem, 100%), 1fr)); gap: var(--ref-space-s-m); }
 .meter-grid > .meter-card:only-child { max-width: 38rem; }
-/* The forecast sits raised on a tray; the payment lies on the tray itself. */
-.meter-card { --meter-card-inset: calc(var(--sys-inset-surface) - var(--sys-inset-tray)); position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--sys-inset-tray); background: var(--sys-color-background-tray); border-radius: var(--sys-radius-tray); }
-.meter-card-body { flex: 1; display: flex; flex-direction: column; gap: var(--sys-gap-item); padding: var(--meter-card-inset); background: var(--sys-color-background-surface-1); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-raised); }
-.meter-card:hover .meter-card-body { box-shadow: var(--sys-shadow-raised-hover); }
+/* The forecast sits raised on a tray; what you can change lies on the tray itself. */
+.tray { --tray-inset: calc(var(--sys-inset-surface) - var(--sys-inset-tray)); display: flex; flex-direction: column; min-width: 0; padding: var(--sys-inset-tray); background: var(--sys-color-background-tray); border-radius: var(--sys-radius-tray); }
+.tray-body { --chart-surface: var(--sys-color-background-surface-1); flex: 1; display: flex; flex-direction: column; gap: var(--sys-gap-item); padding: var(--tray-inset); background: var(--sys-color-background-surface-1); border-radius: var(--sys-radius-surface); box-shadow: var(--sys-shadow-raised); }
+.tray-foot { padding: var(--sys-gap-group) var(--tray-inset); font-variant-numeric: var(--sys-numeric-variant); }
+.meter-card { position: relative; }
+.meter-card:hover .tray-body { box-shadow: var(--sys-shadow-raised-hover); }
 .meter-card-head, .meter-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sys-gap-item); }
 .meter-card-head > span { color: var(--sys-color-content-secondary); }
 .meter-card h2 { flex: 1 1 9rem; min-width: 0; font: var(--sys-font-body); letter-spacing: inherit; overflow-wrap: anywhere; }
@@ -173,7 +175,7 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .meter-card h2 a:focus-visible { outline: none; }
 .meter-card h2 a:focus-visible::after { outline: var(--sys-focus-width) solid var(--sys-color-focus); outline-offset: var(--sys-focus-offset); }
 /* Once wrapped, the action's tap area must not cover the line above. */
-.meter-card-foot { row-gap: var(--sys-gap-group); padding: var(--sys-gap-group) var(--meter-card-inset); font-variant-numeric: var(--sys-numeric-variant); }
+.meter-card-foot { row-gap: var(--sys-gap-group); }
 .meter-card-foot > :last-child { color: var(--sys-color-content-secondary); }
 .meter-card-foot > .meter-card-advice { color: var(--sys-color-content-primary); }
 .meter-card-foot > .meter-card-action { position: relative; margin-block: calc(-1 * var(--sys-gap-group)); padding-block: var(--sys-gap-group); color: var(--sys-color-content-primary); text-decoration: underline; text-underline-offset: .25em; }
@@ -207,7 +209,6 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .balance-chart-plot .refund { stroke: var(--sys-color-content-positive); }
 .balance-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--sys-color-chart-actual); box-shadow: 0 0 0 2px var(--chart-surface, var(--sys-color-background-default)); }
 .meter-card :is(.balance-chart, .balance-axis) { pointer-events: none; }
-.meter-card .balance-chart { --chart-surface: var(--sys-color-background-surface-1); }
 .balance-chart-covered { position: absolute; left: 0; padding-block: var(--sys-gap-tight); white-space: nowrap; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); color: var(--sys-color-content-secondary); }
 .balance-chart-end { position: relative; width: 6.6em; font: var(--sys-font-meta); font-variant-numeric: var(--sys-numeric-variant); }
 .balance-chart-end span { position: absolute; white-space: nowrap; transform: translateY(-50%); }
@@ -232,11 +233,23 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .detail-name-form { width: 100%; display: grid; gap: var(--sys-gap-inline); }
 .detail-name-controls { display: flex; flex-wrap: wrap; gap: var(--sys-gap-inline); }
 .detail-name-controls input { flex: 1 1 14rem; width: auto; }
-.meter-answer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sys-gap-section) var(--sys-gap-region); }
-.meter-answer > :first-child { flex: 999 1 26rem; min-width: 0; display: grid; gap: var(--sys-gap-section); }
-.meter-answer > .payment-trial { flex: 1 1 20rem; }
-.meter-answer-when, .meter-hint { color: var(--sys-color-content-secondary); max-width: 56ch; }
-.meter-usage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sys-gap-item); font-variant-numeric: var(--sys-numeric-variant); }
+/* Answer and details side by side as soon as there is a chart to balance them. */
+.meter-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sys-inset-surface); }
+.meter-panels > .tray > .tray-body { gap: var(--sys-gap-section); }
+@media (min-width: 800px) {
+  .meter-panels[data-columns="2"] { grid-template-columns: minmax(0, 1fr) 18.5rem; }
+  .meter-panels[data-columns="2"] .balance-chart-plot { height: 18.75rem; }
+  .meter-panels[data-columns="1"] > .meter-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .meter-panels[data-columns="1"] > .meter-facts > section + section { border-top: 0; border-left: var(--sys-border-width) solid var(--sys-color-border-default); }
+}
+.meter-answer-when, .meter-hint { color: var(--sys-color-content-secondary); max-width: 64ch; }
+.meter-usage { display: grid; justify-items: start; font-variant-numeric: var(--sys-numeric-variant); }
+.meter-usage > .text-action { order: 1; }
+@media (min-width: 800px) {
+  .meter-usage { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sys-gap-item); }
+  .meter-usage > .text-action { order: 0; }
+  .meter-usage > .meter-hint { grid-column: 1 / -1; max-width: none; }
+}
 .balance-chart + .meter-usage { margin-top: var(--sys-gap-item); }
 /* Title and close button stay in place while the months scroll. */
 .list-dialog[data-slot=dialog-content] { grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
@@ -253,12 +266,25 @@ h1, h2, h3 { letter-spacing: var(--sys-tracking-title); }
 .list-dialog tbody .reading-delete { width: var(--sys-size-target-min); padding-block: 0; color: var(--sys-color-content-secondary); }
 .list-dialog tbody .reading-confirm { padding: var(--sys-gap-group) 0; text-align: start; white-space: normal; }
 .reading-confirm > div { display: flex; justify-content: flex-end; gap: var(--sys-gap-inline); margin-top: var(--sys-gap-inline); }
-.payment-trial { display: grid; gap: var(--sys-gap-inline); font-variant-numeric: var(--sys-numeric-variant); }
-.payment-row, .payment-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--sys-gap-item); }
-.payment-row p { color: var(--sys-color-content-secondary); }
+.payment-trial { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sys-gap-item); }
+.payment-trial > :first-child p { color: var(--sys-color-content-secondary); }
+.payment-trial > :is(.payment-actions, .payment-confirm) { grid-column: 1 / -1; }
+/* Its button must not touch the stepper above. */
+.payment-confirm { margin-top: var(--sys-gap-inline); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sys-gap-item); }
+.payment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sys-gap-item); }
 .payment-stepper { display: flex; align-items: center; gap: var(--sys-gap-inline); }
 .payment-stepper output { min-width: 4em; text-align: center; font-size: var(--ref-step-2); }
-.meter-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: var(--sys-gap-section) var(--sys-gap-region); padding-top: var(--sys-gap-section); border-top: var(--sys-border-width) solid var(--sys-color-border-default); }
+.meter-panels > .tray { container-type: inline-size; }
+@container (min-width: 38rem) {
+  .payment-trial { grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) auto; }
+  .payment-trial > .payment-stepper { grid-area: 1 / 3; }
+  .payment-trial > .payment-actions { grid-area: 1 / 2; justify-content: end; }
+}
+.meter-facts { display: grid; background: var(--sys-color-background-surface-1); border: var(--sys-border-width) solid var(--sys-color-border-default); border-radius: var(--sys-radius-tray); }
+.meter-facts > section { display: flex; flex-direction: column; min-width: 0; padding: var(--sys-inset-surface) var(--sys-inset-surface) var(--sys-gap-group); }
+.meter-facts > section + section { border-top: var(--sys-border-width) solid var(--sys-color-border-default); }
+.meter-facts .text-action { align-self: start; }
+.meter-facts dl + .text-action, .meter-facts p + .text-action { margin-top: auto; }
 .meter-facts dl { display: grid; gap: var(--sys-gap-inline); margin-block: var(--sys-gap-inline); font-variant-numeric: var(--sys-numeric-variant); }
 .meter-facts dl > div { display: flex; justify-content: space-between; gap: var(--sys-gap-item); }
 .meter-facts dt { color: var(--sys-color-content-secondary); flex: none; }

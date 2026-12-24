@@ -69,9 +69,10 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
     onOpenChange: (open: boolean) => { if (open) onView(name); else if (leaveGuard.current?.() ?? true) onLeave(); },
   });
 
-  return <>
-    <div className="meter-answer">
-      <div>
+  // Without a chart the answer is short; beside it the details would tower over a near-empty card.
+  return <div className="meter-panels" data-columns={series ? 2 : 1}>
+    <div className="tray">
+      <div className="tray-body">
         <div>
           {state === 'finished' ? <>
             <h2 className="balance">Ist die Abrechnung da?</h2>
@@ -84,21 +85,21 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
             {hint?.next && <p className="meter-hint">{hint.next}</p>}
           </>}
         </div>
-        {action && !openEnd && <div><Button variant="outline" asChild><Link href={action.href}>{action.label}</Link></Button></div>}
         {(annual !== null || months.length > 0) && <div>
           {series && <BalanceChart series={series} covered={projection!.projectedYearlyCost! + balance!} />}
           <div className="meter-usage">
             {annual !== null && <p>{shiftDate(lastDay, 1) === addOneYear(outcome.start) ? 'Jahresverbrauch' : 'Verbrauch im Zeitraum'} <Usage value={annual} estimated={projection!.basis !== null} /></p>}
             {months.length > 0 && <MonthlyUsageDialog months={months} {...dialog('months')} />}
+            {state === 'forecast' && projection!.basis && <p className="meter-hint">{basisText(projection!.basis, usageProfile(meter).seasonal)}</p>}
           </div>
-          {state === 'forecast' && projection!.basis && <p className="meter-hint">{basisText(projection!.basis, usageProfile(meter).seasonal)}</p>}
         </div>}
       </div>
-      {contract && plan && <PaymentTrial key={`${contract.id}-${priceEdits}`} meter={meter} contract={contract} rates={rates} plan={plan} amount={amount} onAmount={setTrial} onRates={onRates} />}
-      {state === 'forecast' && !plan && rate && <section className="payment-trial" aria-label="Abschlag">
-        <h2 className="section-title">Abschlag</h2>
-        <p className="meter-hint">aktuell {price(rate.abschlag)}{Math.round(outcome.balance!) < 0 && '. Für dieses Abrechnungsjahr ist es zu spät, ihn anzupassen.'}</p>
-      </section>}
+      {contract && plan ? <PaymentTrial key={`${contract.id}-${priceEdits}`} meter={meter} contract={contract} rates={rates} plan={plan} amount={amount} onAmount={setTrial} onRates={onRates} />
+        : action && !openEnd ? <div className="tray-foot"><Button variant="outline" asChild><Link href={action.href}>{action.label}</Link></Button></div>
+          : rate && (state === 'forecast' || state === 'open') && <section className="tray-foot" aria-label="Abschlag">
+            <h2 className="section-title">Abschlag</h2>
+            <p className="meter-hint">aktuell {price(rate.abschlag)}{balance !== null && Math.round(balance) < 0 && '. Für dieses Abrechnungsjahr ist es zu spät, ihn anzupassen.'}</p>
+          </section>}
     </div>
     <div className="meter-facts">
       <section aria-label="Ablesungen"><h2 className="section-title">Ablesungen</h2>
@@ -122,5 +123,5 @@ export function MeterOverview({ meter, contract, contracts, readings, rates, rat
         <RatesDialog contract={contract} rates={rates} isGas={meter.type === 'gas'} userId={meter.user_id} today={today} leaveGuard={leaveGuard} onChange={changePrices} onLeave={onLeave} {...dialog('rates')} />
       </section>
     </div>
-  </>;
+  </div>;
 }
