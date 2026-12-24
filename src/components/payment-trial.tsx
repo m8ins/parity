@@ -57,7 +57,7 @@ export function PaymentTrial({ meter, contract, rates, plan, amount, onAmount, o
   return <section className="tray-foot" aria-label="Abschlag">
     <div className="payment-trial">
       <div><h2 className="section-title">Abschlag</h2>
-        <p>{plan.upcoming === null ? `aktuell ${price(plan.current)}` : `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}`}</p></div>
+        <p className="meter-hint">{plan.upcoming === null ? `aktuell ${price(plan.current)}` : `${price(plan.upcoming)} ab ${longDay(plan.changeFrom)}`}</p></div>
       <div className="payment-stepper" role="group" aria-label="Anderen Abschlag ausprobieren">
         <Button variant="outline" size="icon" aria-label="Mit weniger ausprobieren" disabled={locked || amount <= 0} onClick={() => attempt(Math.ceil(amount) - 1)}><Minus aria-hidden="true" /></Button>
         <output aria-live="polite">{price(amount)}</output>
