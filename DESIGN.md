@@ -73,7 +73,7 @@ Farben werden in OKLCH definiert. Gelb, Orange und Blau haben dasselbe Chroma (0
 | Gelb | `oklch(88% 0.16 92)` | Nur im App-Icon, immer mit Schwarz. Der Login zeigt das Icon, aber keine gelbe Fläche. Hex für Icon-Dateien: `#fdd343` |
 | Schwarz | `oklch(20.5% 0 0)` | Text, Hauptbutton |
 | Grau | `oklch(52% 0 0)` | Nebensächliches |
-| Sockel | `oklch(95.5% 0 0)` | Unter der Zähler-Card auf der Übersicht |
+| Sockel | `oklch(95.5% 0 0)` | Unter der Prognose, auf der Übersicht und auf der Zählerseite |
 | Linie | `oklch(92.5% 0 0)` | Trennt und umrandet |
 | Grund | `oklch(98.5% 0 0)` | Hintergrund |
 | Weiß | `oklch(100% 0 0)` | Cards, Eingaben und Top Bar |
@@ -112,13 +112,13 @@ Eine feste Top Bar enthält die Wortmarke (führt zur Übersicht), „Ablesen“
 
 Feine Linien ordnen, nicht Flächen oder Schatten. Eingaben bekommen eine flache Card: weiß, 1 px Linie, dazu höchstens `0 1px 2px rgb(0 0 0 / .05)`. Keine plastischen Knöpfe.
 
-Nur die Zähler-Card auf der Übersicht liegt erhaben auf einem grauen Sockel (`oklch(95.5% 0 0)`, ringsum 4 px, Radius 16 px). Statt der Linie hat sie eine zarte Kante mit weichem Schatten (`--sys-shadow-raised`). Oben im Weiß steht, was voraussichtlich passiert, unten auf dem Sockel, was du selbst steuerst: der Abschlag. Auf dem Sockel steht sonst nichts außer dem nächsten Schritt zur Abrechnung.
+Nur die Prognose liegt erhaben auf einem grauen Sockel, als Zähler-Card auf der Übersicht und als Hauptblock der Zählerseite (`oklch(95.5% 0 0)`, ringsum 4 px, Radius 16 px). Statt der Linie hat die weiße Card eine zarte Kante mit weichem Schatten (`--sys-shadow-raised`). Oben im Weiß steht, was voraussichtlich passiert, unten auf dem Sockel, was du selbst steuerst: der Abschlag. Auf dem Sockel steht sonst nichts außer dem nächsten Schritt zur Abrechnung. Pro Zähler gibt es einen Sockel. Alles andere liegt flach, sonst wirkt alles gleich wichtig.
 
 Bewegung ist kurz und zeigt, was passiert. Aufklappen dauert 220 ms. Bei `prefers-reduced-motion` entfällt sie.
 
 ## Shapes
 
-- 12 px Radius für Cards, 16 px für den Sockel darunter, 8 px für alles zum Antippen.
+- 12 px Radius für Cards, 16 px für den Sockel darunter und die flache Card daneben, 8 px für alles zum Antippen.
 - Klickbares ist mindestens 44 px hoch.
 
 ### Zeichen
@@ -133,6 +133,7 @@ Zwei gleich große Balken, Kosten und Abschläge. Das Verhältnis ist 18 breit, 
 
 - **Hauptbutton:** schwarz mit hellem Text, höchstens einer pro Screen.
 - **Zähler-Card:** Name und Enddatum, Saldo als große Zahl mit Wort, darunter auf dem Sockel der Abschlag. Reicht er, steht dort nur „reicht“. Reicht er nicht, steht daneben der Abschlag, mit dem das Jahr auf ±0 endet („115 € empfohlen“).
+- **Zählerseite:** links die Prognose mit Diagramm, darunter auf dem Sockel der Abschlag mit − und +. Rechts Ablesungen, Abrechnungen und Vertrag in einer flachen weißen Card, getrennt durch Linien. Ohne Diagramm und mobil steht diese Card unter der Prognose.
 - **Login:** App-Icon (64 px), Titel, ein Feld, ein Button, ohne Top Bar. Der Code per E-Mail ist der Standard, das Passwort ein leiser Link darunter.
 - **Saldo:** nur die große Zahl ist farbig, das Wort daneben bleibt schwarz. „Ausgeglichen“ und Zustände ohne Prognose sind neutral.
 - **Diagramm:** die Kosten als Kurve, gemessen durchgezogen, geschätzt gepunktet. Die Abschläge sind eine feine waagerechte Linie („Abschläge decken 936 €“). Endet die Kurve darunter, kommt Geld zurück. Beschriftet wird direkt an den Linien.
